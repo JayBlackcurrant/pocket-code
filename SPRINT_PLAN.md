@@ -1,6 +1,5 @@
 # Sprint Plan
 
-> Place at `docs/SPRINT_PLAN.md`.
 > Assumes one developer, part-time, 1-week sprints. Total: about 3.5-4 weeks.
 > Task IDs are stable so Claude Code and commits can reference them (for example `feat(daemon): S1-03 task runner`).
 
@@ -9,6 +8,28 @@
 - **Definition of Done (every task):** code compiles, `analyze`/`lint`/`typecheck` clean, tests added or updated and passing, no secrets in code, docs updated if behavior changed.
 - **Priority:** P0 = blocks the sprint goal, P1 = should ship, P2 = nice to have.
 - **Estimates:** S = under half a day, M = about a day, L = 2+ days.
+
+## Status (2026-12-29)
+
+Taken from the progress logs and the code. "Not recorded" means neither log says it was done.
+
+| Sprint | State |
+|--------|-------|
+| 0 | Phone reaches the Mac over Tailscale. S0-05 was replaced by the daemon's build service. The rest is not recorded as finished |
+| 1-3 | Built and on `main`; run, review, commit, build and install were tested on a real phone |
+| 4 | S4-02 done. S4-01 files are ready, install not recorded. S4-03 partly done (request logs redact tokens and pairing codes; rotation not recorded). S4-04, S4-05, S4-06 and S4-07 not recorded |
+| 5 (Live Run) | Done and tested on a real phone, on `claude/live-run` (**not merged into `main`**). S5-13 and S5-16 are parked. Tasks are in [`LIVE_RUN_PLAN.md`](LIVE_RUN_PLAN.md) section 8 |
+
+**Where the build differs from the tasks below** (the original wording is kept as a record):
+
+| Task | What was built instead |
+|------|------------------------|
+| S0-05 | No `distribute.sh`; the daemon builds and shares the APK |
+| S1-04, S1-05, S2-06 | No worktrees: tasks run in the project checkout on `claude/<slug>`, one at a time per project |
+| S1-08 | AutoRoute instead of go_router |
+| S3-02, S3-06 | Tailscale-served download link instead of Firebase (Firebase still supported) |
+| S3-05 | In-app inbox instead of FCM, so nothing arrives while Tailscale is off |
+| S4-06 | A second task on a project is refused (409), not queued; cost is stored but hidden in the app |
 
 ---
 
@@ -23,9 +44,9 @@
 | S0-03 | Install Tailscale (Standalone) on Mac and phone; write ACL so only the phone reaches the Mac | P0 | S | Phone reaches Mac by MagicDNS name; Mac has no public ports |
 | S0-04 | Create Firebase project, Android app, tester group, service account for App Distribution | P0 | S | Service account can upload a test APK |
 | S0-05 | Write `scripts/distribute.sh`: build APK, upload via Firebase CLI with release notes file | P0 | M | One command produces a release visible to testers |
-| S0-06 | Try Anthropic Remote Control for a day; record what is missing | P1 | S | Written gap list in `docs/REMOTE_CONTROL_GAPS.md` |
+| S0-06 | Try Anthropic Remote Control for a day; record what is missing | P1 | S | Written gap list in `REMOTE_CONTROL_GAPS.md` |
 | S0-07 | Confirm how the Team plan's API credits can be used (or create an API key with a spend limit) | P0 | S | Daemon credential decision recorded |
-| S0-08 | Create monorepo with `/app`, `/daemon`, `/docs`, root `CLAUDE.md` | P0 | S | Repo pushed, CI-free for now |
+| S0-08 | Create monorepo with `/app`, `/daemon`, docs and `CLAUDE.md` in the root | P0 | S | Repo pushed, CI-free for now |
 
 **Sprint exit:** `scripts/distribute.sh` works over SSH as `agent`, and the phone can reach the Mac over Tailscale.
 

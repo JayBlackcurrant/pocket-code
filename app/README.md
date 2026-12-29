@@ -25,25 +25,20 @@ lib/
     ├── theme/           # app_color/app_text_theme (ThemeExtensions) + app_theme + theme provider
     ├── shared/          # pairing_provider (session: token+baseUrl in secure storage) + models
     ├── pairing/         # ui/ (QR scan + manual) + providers/ (pairing_controller) + pairing_link
-    └── home/            # ui/ (projects list) + providers/ + models/
+    ├── home/            # projects list
+    ├── project/         # recent tasks, file browser, composer with @-mentions
+    ├── tasks/           # live task stream + approval cards
+    ├── review/          # diffs, code viewer, git actions
+    ├── builds/          # build log, release notes, share with testers
+    ├── run/             # live run on the phone (hot reload) + small code editor
+    ├── notifications/   # in-app inbox
+    └── security/        # biometric gate
 ```
 
 ## Status
 
-- **S1-08** App shell + **pairing**: scan the QR from `npm run pair` (or paste the
-  `pocketcode://pair?...` link), `POST /pair`, store the device token in
-  **flutter_secure_storage**, land on the authenticated projects list (`GET /projects`).
-  `PairingGuard` redirects to pairing until paired; "Unpair" clears the token.
-- **S1-09** Project list → **new task**: tap an active project → prompt screen →
-  `POST /projects/:id/tasks` → navigate to the task screen. Feature `src/tasks/`.
-- **S1-10** **Live task stream**: `src/tasks/providers/task_stream.dart` connects to
-  `WS /tasks/:id/stream?since=<seq>`, replays missed events then live-tails, and
-  **reconnects from the last seen seq** on drop (no lost output). `task_page.dart` renders
-  streamed assistant text + tool-call cards + lifecycle/result, with a **Stop** button
-  (`POST /tasks/:id/cancel`) and a live status chip. Event→UI mapping is a pure, tested
-  function (`task_feed.dart`).
-
-This completes the Sprint 1 app side. Approvals (S2) and build + distribute (S3) are next.
+The app side of Sprints 1–3 and 5 is built. Every screen is described in
+[`../APP_GUIDE.md`](../APP_GUIDE.md); history is in [`../app_progress.md`](../app_progress.md).
 
 ## Toolchain
 
@@ -61,7 +56,9 @@ For a simulator, the daemon's default advertise URL (`http://127.0.0.1:8787`) is
 as-is. For a physical phone over Tailscale, set `RELAYD_ADVERTISE_URL` on the daemon to the
 Mac's MagicDNS URL before `npm run pair` so the QR points at the right host.
 
-## New dependency vs hedged
+## Dependencies added beyond hedged
 
-`mobile_scanner` (QR scanning) — required by the pairing screen; hedged has no scanner.
-iOS needs `NSCameraUsageDescription` (added to `ios/Runner/Info.plist`).
+- `mobile_scanner`: QR scanning on the pairing screen. iOS needs `NSCameraUsageDescription`
+  (already in `ios/Runner/Info.plist`).
+- `web_socket_channel`: live streams.
+- `local_auth`: biometric gate. An iOS build would also need `NSFaceIDUsageDescription`.

@@ -1,5 +1,9 @@
 # Provisioning Firebase App Distribution — hedged (STAGING ONLY)
 
+> **Optional, and not in use.** `hedged` ships through a Tailscale-served download link
+> (`distribution.tailscaleServe`), which needs none of this. Follow this guide only to switch back to
+> Firebase, for example to reach testers who are not on the tailnet.
+
 One-time setup so PocketCode's **Upload to testers** (S3-02) actually ships the APK. The
 daemon runs the upload on the **always-on (agent) Mac**, so the secret lives there and most
 of this is done there. Pilot is **staging only** — the daemon's guardrail refuses the
@@ -60,16 +64,23 @@ Do **not** run `firebase login` — the service account is the auth (CLAUDE.md: 
 interactive login in scripts).
 
 ## 5. Fill the manifest  **[Claude · dev]** — or do it yourself
-`daemon/config/projects/hedged.yaml` → `distribution.firebaseAppDistribution`:
+In `daemon/config/projects/hedged.yaml`, replace the whole `distribution:` block. Remove
+`tailscaleServe`; if both are present, the Tailscale link wins.
 ```yaml
-    firebaseProject: hedged-core-staging        # the project id from step 1
+distribution:
+  firebaseAppDistribution:
+    firebaseProject: hedged-core-staging         # the project id from step 1
     appId: 1:1234567890:android:abcdef0123456789 # the App ID from step 1
     groups:
       - internal                                 # the group ALIAS from step 2
+    serviceAccountEnv: GOOGLE_APPLICATION_CREDENTIALS
+    uploadCmd: >-
+      firebase appdistribution:distribute {apk}
+      --app {appId} --groups {groups} --release-notes-file {notesFile}
 ```
 These are **not secrets**. Paste the **App ID** + **group alias** to Claude and it'll patch +
-commit this for you; then `git push` (dev) → `git pull` (agent Mac). The
-`uploadCmd` and `serviceAccountEnv` are already correct and need no change.
+commit this for you; then `git push` (dev) → `git pull` (agent Mac). Use `uploadCmd` and
+`serviceAccountEnv` as shown.
 
 ## 6. Verify the toolchain (optional sanity check)  **[You · agent Mac]**
 With a staging APK already built (e.g. from a PocketCode build), confirm the CLI + creds work

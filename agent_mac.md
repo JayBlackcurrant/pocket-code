@@ -8,7 +8,7 @@
 > **Conventions:** newest entry on top of the Log. Keep secrets OUT — no bearer/pairing
 > codes, API keys, or tailnet/MagicDNS names (those live only in `daemon/env.sh`, git-ignored).
 
-**Last updated:** 2026-10-16 — ✅ **Feature 1 (live run) VERIFIED END-TO-END on the real phone** (user-confirmed: discover → run → reload/restart/stop → auto-reload after a Claude edit → manual edit → debug console → base run → switch-to-app → concurrency gate → re-arm, all over the tailnet). Daemon complete: S5-01…07 + S5-12 write endpoint + S5-14 VM-service debug console; **266 tests**. See `app_progress.md` for the app side (S5-08…15). Earlier today: **S5-00 connectivity spike** — cellular adb proven via fixed-port `adb tcpip 5555` over the tailnet (same command on Wi-Fi/cellular/both, reconnect via saved pairing); hands-off **reboot re-arm blocked on ColorOS 15** (root or manual); `scripts/adb-connect.sh` now tries `:5555` first + parallel scan. Earlier (2026-10-11): tasks run in the project checkout on a `claude/<slug>` branch (no worktrees), one at a time per project, with edit-path containment; keyless Tailscale-served APK link; Sprint 3 daemon complete; SDK 0.1.77→0.3.296
+**Last updated:** 2026-12-29 — docs refresh, no code changes (see Log). Last feature work, 2026-10-16: ✅ **Feature 1 (live run) VERIFIED END-TO-END on the real phone** (user-confirmed: discover → run → reload/restart/stop → auto-reload after a Claude edit → manual edit → debug console → base run → switch-to-app → concurrency gate → re-arm, all over the tailnet). Daemon complete: S5-01…07 + S5-12 write endpoint + S5-14 VM-service debug console; **266 tests**. See `app_progress.md` for the app side (S5-08…15). Earlier today: **S5-00 connectivity spike** — cellular adb proven via fixed-port `adb tcpip 5555` over the tailnet (same command on Wi-Fi/cellular/both, reconnect via saved pairing); hands-off **reboot re-arm blocked on ColorOS 15** (root or manual); `scripts/adb-connect.sh` now tries `:5555` first + parallel scan. Earlier (2026-10-11): tasks run in the project checkout on a `claude/<slug>` branch (no worktrees), one at a time per project, with edit-path containment; keyless Tailscale-served APK link; Sprint 3 daemon complete; SDK 0.1.77→0.3.296
 
 ---
 
@@ -17,19 +17,19 @@
 | Area | State |
 |------|-------|
 | Daemon Sprint 1 (S1-01…S1-07) | ✅ present & passing |
-| Daemon Sprint 2 (S2-01/02/03/05/06/09) | ✅ pulled & running here; typecheck clean, **97/97 tests** |
-| Daemon Sprint 3 (S3-01/02/03/04/05/08) | 🟡 **built on dev machine** (typecheck clean, 150 tests) — not yet pulled/run here; no real `flutter build` / Firebase upload / live session resume exercised. **Sprint 3 daemon complete.** |
+| Daemon Sprint 2 (S2-01/02/03/05/06/09) | ✅ pulled & running here; tests passing |
+| Daemon Sprint 3 (S3-01/02/03/04/05/08) | ✅ complete. Task → review → commit → build → install was tested on a real phone (`NEXT_PHASE_IDEAS.md`). Firebase upload was never exercised and is not in use |
 | Notifications (S3-05) | ✅ self-contained — daemon derives notifications from task/build events; phone reads over tailnet (live + replay). ⚠️ no off-tailnet push (needs an external relay; see log) |
-| Distribution method | ✅ **Tailscale-served APK link** (keyless; no Google service account) — branch `claude/tailscale-distribution`, typecheck clean + 161 tests. Daemon serves the APK over its own HTTPS and returns a signed, expiring `/builds/:id/apk?t=…` link. Replaces Firebase (that path kept, still optional). Trade-off: testers must be on the tailnet. |
+| Distribution method | ✅ **Tailscale-served APK link** (keyless; no Google service account) — on `main`. Daemon serves the APK over its own HTTPS and returns a signed, expiring `/builds/:id/apk?t=…` link. Replaces Firebase (that path kept, still optional). Trade-off: testers must be on the tailnet. |
 | Agent SDK version | ✅ **0.3.296** (upgraded from 0.1.77; required zod 3→4) — fixes the duplicate-`tool_use`-id 400 |
 | Runner error logging | ✅ added — `agent run returned an error result` / `task failed` → daemon log |
 | Mac setup (clean clone → running) | ✅ done per `AGENT_MAC_SETUP.md` |
 | `hedged` project resolution | ✅ `active` (`/healthz` → `{"ok":true,"projects":1}`) |
 | Tailscale HTTPS exposure | ✅ `serve` active, **tailnet-only** (no public Funnel) |
 | Device pairing | ✅ paired & connected; re-paired 2026-10-10 after restarts |
-| Live agent task (end-to-end) | 🟡 first run hit a 400 (SDK bug); re-testing after the SDK upgrade |
+| Live agent task (end-to-end) | ✅ working from the phone since the SDK upgrade (the earlier 400 was an SDK bug) |
 | Always-on service (S4-01 LaunchAgent) | 🟡 **files ready** (`scripts/` + `AGENT_LAUNCHD.md`) — install on this Mac to get crash/reboot survival; not yet installed |
-| Daemon currently running? | ✅ **yes** — background under `caffeinate`, fresh with SDK 0.3.296 |
+| Daemon currently running? | ❔ not checked since October — check `/healthz` on the Mac |
 | Live Run S5-00 (connectivity spike) | ✅ **cellular proven** via fixed-port `adb tcpip 5555` over the tailnet (same cmd on Wi-Fi/cellular/both, no toggling; reconnect via saved pairing). ⛔ hands-off **reboot re-arm blocked on ColorOS 15** (an app can't start the adb listener — root or manual). Hot-reload latency not yet captured. Throwaway spike — no daemon code. |
 | Live Run S5-01 (daemon data layer) | ✅ `RunStore` + `RunLog` + schema (`runs`, `run_events`) on branch `claude/live-run`; wired as singletons in `index.ts`. No `RunService`/routes yet. |
 | Live Run S5-02 (run-session spawn) | ✅ `src/run/runSession.ts`: pure `parseFlutterMachineLine` + `createRunSessionEngine` (line buffer, appId tracking, reload/restart/stop request↔response) + `makeSpawnRunSession` (retained child, stdin control, caffeinate). Real-spawn stdin round-trip tested. |
@@ -69,15 +69,18 @@ tailscale serve status
 ## Next up (Mac / daemon side)
 
 - [x] Daemon SDK upgrade + zod 4 + runner logging — **committed by the user as `3e0a721` on `main` and pushed** (dev side can pull). *(Landed directly on `main`, not a `claude/` branch.)*
-- [ ] **Re-verify a live agent task** from the phone now that the SDK is upgraded (the earlier 400 should be gone).
-- [ ] **Merge/push `claude/tailscale-distribution`** (Tailscale-served distribution) — committed locally here (`8e856ec`), not pushed. Then `git pull` + restart so the daemon serves download links.
-- [ ] **App (dev side):** relabel 3 "Firebase" strings — `app/lib/src/builds/ui/builds_page.dart:474,477` ("Copy Firebase link" / console fallback) and `app/lib/src/builds/build_feed.dart:85` ("Uploading to Firebase…"). Cosmetic; the link already works.
+- [x] Re-verify a live agent task from the phone after the SDK upgrade.
+- [x] Merge `claude/tailscale-distribution` — on `main`.
+- [ ] **Merge `claude/live-run` into `main`** (Sprint 5, 18 commits ahead), then `git pull` + restart here.
+- [ ] **Decide how the daemon authenticates to Claude:** the planning docs say API key or Team credits; this Mac uses the logged-in session (`PROJECT_DESCRIPTION.md`, open question 3).
+- [ ] **Add an ESLint config** so `npm run lint` works.
+- [ ] **App (dev side):** relabel 3 "Firebase" strings — `app/lib/src/builds/ui/builds_page.dart:578,581` ("Copy Firebase link" / console fallback) and `app/lib/src/builds/build_feed.dart:85` ("Uploading to Firebase…"). Cosmetic; the link already works.
 - [ ] Optional: set `RELAYD_DOWNLOAD_SECRET` in `env.sh` so download links stay valid across daemon restarts (else a fresh per-process secret invalidates old links on restart).
-- [ ] Full end-to-end (build→ship→install) still needs **Flutter/FVM on this Mac** to produce a real staging APK (not yet installed).
+- [x] Full end-to-end (build → install) with a real staging APK.
 - [ ] **S4-01** — **install** the LaunchAgent on this Mac: follow `AGENT_LAUNCHD.md` (copy the
   plist to `~/Library/LaunchAgents`, `launchctl load -w`, enable auto-login for reboot). Files
   are committed (`scripts/relayd-launchd.sh`, `scripts/com.pocketcode.relayd.plist`).
-- [ ] Confirm task worktrees land somewhere sensible (`RELAYD_WORKSPACES_DIR` is unset; verify a real task run creates a worktree inside the allowlist).
+- [x] ~~Confirm where task worktrees land~~ — worktrees were dropped. `RELAYD_WORKSPACES_DIR` is still parsed but nothing uses it.
 - [ ] **S4-05 hardening:** `permissionRules` `git push` deny regex misses `git -C <path> push` — tighten it.
 - [ ] Confirm **S2-04 "Always allow"** behavior — no server-side rule persistence yet; check whether it re-asks on the next identical tool.
 - [ ] `npm audit`: 6 vulns (3 moderate / 1 high / 2 critical) — triage before the hardening sprint (don't `--force` blindly).
@@ -85,6 +88,17 @@ tailscale serve status
 ---
 
 ## Log
+
+### 2026-12-29 — docs refresh (no code changes) — dev side
+Branch `claude/docs-refresh`, **based on `claude/live-run`** (which is 18 commits ahead of `main`), so
+merge live-run first or together with this.
+- Corrected paths (`docs/` and `scripts/distribute.sh` never existed), sprint status, worktree and
+  Firebase/FCM descriptions, the API table, both READMEs, and the setup guides. Added the live-run and
+  code-editor screens to `APP_GUIDE.md`.
+- Refreshed the snapshot and next-up list above, and restored the missing heading on the S3-05 entry.
+  Other old log entries are unchanged.
+- **Checked:** claims compared with the code and git history. **Not run:** daemon or app tests, and
+  nothing on the agent Mac was checked (LaunchAgent install, whether the daemon is running).
 
 ### 2026-10-16 — S5-14 (daemon) debug console via the Dart VM Service — dev side
 `flutter run --machine` forwards app stdout (→`run.log`); the VM Service adds what a real debug
@@ -477,6 +491,8 @@ Planned (plan mode) and implemented on branch `claude/tailscale-distribution` (`
   `active`, `/healthz` ok (manifest schema change parses).
 - **Not done / follow-ups:** branch not pushed; 3 cosmetic app "Firebase" strings (dev side);
   real build→install needs Flutter/FVM here. Trade-off vs Firebase: testers must be on the tailnet.
+
+### 2026-10-10 — S3-05 self-contained notifications — built on the dev machine
 - **Decision (user):** "use the service which starts with the daemon and ends with it, no
   extra" → notifications are **daemon-only**, no Firebase/FCM/ntfy/Gotify, no app, no account.
   (No Firebase project was created — I can't, and it wasn't wanted for notifications. The

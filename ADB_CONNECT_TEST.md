@@ -4,6 +4,12 @@
 > hot reload work to the **real phone over cellular** before we build the daemon `RunService`.
 > This is the gate for Feature 1 (see [`LIVE_RUN_PLAN.md`](LIVE_RUN_PLAN.md) §8, task S5-00).
 >
+> **Result:** the connection test passed on 2026-10-15 and the full feature was verified on 2026-10-16.
+> The reliable method is a **fixed port**: plug the phone into the Mac over USB once after each phone
+> reboot and run `scripts/adb-connect.sh tcpip <phone-ip>`. After that,
+> `scripts/adb-connect.sh connect <phone-ip>` works on Wi-Fi and cellular. The Wireless debugging
+> steps below are the fallback when you have no USB cable.
+>
 > Run everything on the **always-on Mac** unless a step says "on the phone".
 > Keep secrets out: nothing here hardcodes your tailnet IP — you pass it each time as `<phone-ip>`.
 
@@ -59,7 +65,7 @@ scripts/adb-connect.sh connect <phone-ip> <connection-port>
 ## 5. The real test — over cellular
 
 1. **On the phone: turn Wi-Fi OFF**; keep mobile data + Tailscale on.
-2. Reconnect (uses the cached port — no port needed):
+2. Reconnect (tries `:5555`, then the cached port, then a scan — no port needed):
 
 ```bash
 scripts/adb-connect.sh connect <phone-ip>
@@ -107,8 +113,8 @@ tailscale status
 |---|---|
 | `adb connect` → **Connection refused** | ColorOS killed adbd, or the port changed. On the phone: Wireless debugging **off → on**, re-read the port, then `connect <phone-ip> <new-port>` once (the script caches it). |
 | Phone not in `flutter devices` but in `adb devices` | Restart adb server: `adb kill-server && adb start-server`, reconnect. |
-| Port keeps changing after reboot | Expected on Android 14+ (random port). Pass the current port once; the script caches it. The daemon will auto-discover it later. |
-| `connect` with no port just hangs / sweeps forever | The sweep is slow over a relay. Read the port off the phone and pass it explicitly. |
+| Port keeps changing after reboot | Expected on Android 14+ (random port). Pass the current port once; the script caches it. Or pin `:5555` over USB with the `tcpip` command. |
+| `connect` with no port finds nothing | adb is not listening, usually after a reboot. Re-pin `:5555` over USB, or turn Wireless debugging on over Wi-Fi and retry. |
 | "Allow on this network?" never appeared | Toggle Wireless debugging off/on while the phone is on the network you'll use. |
 | Laggy hot reload | Check `tailscale status` for **relay** — a direct peer is much faster. |
 
@@ -117,5 +123,7 @@ tailscale status
 ## Environment overrides (optional)
 
 - `POCKETCODE_ADB_HOST` — default host, so you can omit `<phone-ip>`.
-- `POCKETCODE_ADB_SWEEP` — sweep range `LOW-HIGH` (default `30000-44000`).
+- `POCKETCODE_ADB_PORT` — fixed port to try first (default `5555`).
+- `POCKETCODE_ADB_SCAN_PARALLELISM` — concurrent probes in the scan (default `128`).
+- `POCKETCODE_ADB_SWEEP` — scan range `LOW-HIGH` (default `30000-44000`).
 - `POCKETCODE_ADB_SWEEP_TIMEOUT` — per-port probe timeout seconds (default `1`).

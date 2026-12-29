@@ -1,0 +1,3 @@
+Claude needs a yes. You're not at your desk.
+So I built PocketCode: Claude Code runs on my Mac, and I approve commands, read the diff and hot reload the app from my phone.
+My Mac does the work. I take the credit.

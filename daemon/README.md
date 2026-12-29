@@ -1,48 +1,29 @@
 # relayd — PocketCode daemon
 
-Runs on the Mac. Drives Claude Code via the Agent SDK, manages git worktrees, builds,
-and distribution for the registered Flutter projects. See `../PROJECT_DESCRIPTION.md`.
+Runs on the Mac. Drives Claude Code via the Agent SDK, manages git task branches, builds,
+live runs, and distribution for the registered Flutter projects. See `../PROJECT_DESCRIPTION.md`.
 
 ## Status
 
-Early scaffold. Implemented so far:
+Sprints 1–3 and 5 are built; Sprint 4 (hardening) is partly done. Task status is in
+[`../SPRINT_PLAN.md`](../SPRINT_PLAN.md), history in [`../agent_mac.md`](../agent_mac.md).
 
-- **S1-01** Env config loader with a public-bind guard (`src/config/env.ts`) — refuses `0.0.0.0`.
-- **S1-01** Per-project manifest schema + loader (`src/config/projectManifest.ts`).
-- **S1-01** Runtime guardrails that keep the hedged pilot **staging-only** (`src/guardrails.ts`).
-- **S1-01** SQLite event-log schema (`src/db/db.ts`) — events get a monotonic `seq`.
-- **S1-02** Device pairing + bearer-token auth (`src/auth/*`, `src/cli/pair.ts`): QR pairing
-  on the Mac, one-time codes (hash stored), tokens (hash stored, constant-time compare),
-  auth middleware (unpaired → 401), and device list/revoke.
-- **S1-03** Project registry + path allowlist (`src/registry/projectRegistry.ts`,
-  `src/fs/pathSafety.ts`): manifest paths are validated against `RELAYD_ALLOWED_ROOTS`
-  (`..`/symlink/absolute escapes blocked); projects are active/unresolved/rejected.
-  `POST /projects` validates a candidate repo path (403 when outside the allowlist).
-- **S1-04** Git worktree service (`src/git/gitService.ts`): one worktree per task under
-  `<repo>/.worktrees/<taskId>` on branch `claude/<slug>`, branched from the manifest base
-  (e.g. `stag`). Race-safe branch naming (parallel same-slug tasks fall back to `-2`, `-3`),
-  clean discard (remove worktree + delete the `claude/*` branch), and `.worktrees/` auto-added
-  to the repo's local `info/exclude`.
-- **S1-05** Agent runner (`src/agent/agentRunner.ts`, `src/db/eventLog.ts`, `src/db/taskStore.ts`):
-  runs the Agent SDK `query()` with `cwd` set to the task's worktree, writes every message to the
-  event log with a monotonic `seq` (event-log-first), and on completion stores the session id and
-  cost on the task. Supports cancel via `interrupt()`/abort. The SDK `query` is injectable, so the
-  runner is unit-tested with a fake generator (no live API). Never `bypassPermissions`.
-- **S1-06** WebSocket stream with replay (`WS /tasks/:id/stream?since=<seq>` in `src/server.ts`):
-  subscribes to live events, replays everything after `since` from SQLite, then tails live events —
-  so a reconnecting phone loses nothing and sees no duplicates. Auth is enforced on the upgrade via
-  the same bearer-token `requireAuth`. Sends a `stream.caughtup` marker after replay.
-- **S1-07** Cancel endpoint (`POST /tasks/:id/cancel`): interrupts a running task via the
-  runner; the agent unwinds and `task.cancelled` is emitted over the stream within seconds.
-  404 unknown task, 409 if already finished or not running on this daemon.
-- Fastify server (`src/server.ts`): public `/healthz` and `/pair`; authenticated `/projects`
-  (+ `POST /projects`), `/projects/:id/build-command`, `POST /projects/:id/tasks`,
-  `GET /tasks/:id`, `GET /tasks/:id/events?since=`, `POST /tasks/:id/cancel`,
-  `WS /tasks/:id/stream?since=`, `/devices`, `/devices/:id/revoke`.
+| Area | Code | What it does |
+|------|------|--------------|
+| Config and guardrails | `src/config/`, `src/guardrails.ts` | Env loader that refuses `0.0.0.0`; per-project manifests; staging-only rules |
+| Pairing and auth | `src/auth/`, `src/cli/pair.ts` | One-time QR codes; bearer tokens stored as hashes and compared in constant time |
+| Projects and files | `src/registry/`, `src/fs/` | Path allowlist (blocks `..` and symlink escapes); capped file reads and writes |
+| Git | `src/git/gitService.ts` | One branch per task (`claude/<slug>`) in the project checkout; diff, commit, revert, push, discard |
+| Agent | `src/agent/` | Runs the Agent SDK `query()`; permission rules, phone approvals with a timeout, sandbox, resume, crash recovery |
+| Checkout sharing | `src/checkoutGuard.ts` | One task and one live run per project, and only on the same branch |
+| Builds | `src/build/` | One build at a time; release notes; signed APK download links (or Firebase) |
+| Live run | `src/run/` | Finds the phone over adb; runs `flutter run --machine`; reload, restart, auto-reload, debug console |
+| Notifications | `src/notify/` | In-app inbox built from task and build events; no external push |
+| Storage | `src/db/` | SQLite. Events are written with a monotonic `seq` before they are streamed |
+| API | `src/server.ts` | Fastify REST + WebSocket. Everything needs a device token except `/healthz`, `/pair` and the token-signed `/builds/:id/apk` |
 
-This completes the Sprint 1 daemon side (start → stream → cancel). Not yet built: approvals (S2),
-build + Firebase distribution (S3), and the Flutter app shell (S1-08…10). The runner's permission
-mode defaults to `acceptEdits`; the approval bridge (`canUseTool`) arrives in S2.
+Every WebSocket stream takes `?since=<seq>`: it replays missed events, then sends live ones. The main
+routes are listed in [`../PROJECT_DESCRIPTION.md`](../PROJECT_DESCRIPTION.md) section 9.
 
 ## Pairing a phone
 
@@ -66,7 +47,8 @@ example is `config/projects/hedged.yaml` (staging only, production actions forbi
 
 ```bash
 npm install
-cp .env.example .env   # defaults bind to 127.0.0.1:8787
+# .env is only read by the VS Code launch config; in a terminal, export the same
+# variables first (see ../RUNNING.md). Defaults bind to 127.0.0.1:8787.
 npm run dev
 # public:
 #   curl localhost:8787/healthz
@@ -85,6 +67,8 @@ npm run dev
 npm run typecheck
 npm test
 ```
+
+`npm run lint` currently fails because no ESLint config is committed yet.
 
 ## Security notes (see root CLAUDE.md)
 

@@ -18,10 +18,11 @@ From your phone you can:
 3. **Review the code changes** — changed-file list, per-file diff, full syntax-highlighted file.
 4. **Commit, push a branch, revert a file, or discard** the whole task.
 5. **Build a signed Android APK** on the Mac and **ship it to testers** with AI-written release notes.
-6. **Get notified** when a task needs approval, finishes, fails, or a build is ready.
+6. **Run the app live on the phone** with hot reload, straight from a task's branch.
+7. **Get notified** when a task needs approval, finishes, fails, or a build is ready.
 
-It is a **single-user personal tool** — one developer, one Mac, Android testers only. You never edit
-code by hand in the app; all changes go through Claude. The phone is the remote control; the Mac does
+It is a **single-user personal tool** — one developer, one Mac, Android testers only. Changes
+go through Claude, apart from small hand edits to a task's changed files during a live run. The phone is the remote control; the Mac does
 the real work.
 
 ---
@@ -44,6 +45,7 @@ the real work.
   │    ├─ Git service (one task branch / project) │
   │    ├─ Build service (flutter build apk)        │
   │    ├─ Distribution (ship APK to testers)       │
+  │    ├─ Run service (flutter run on the phone)   │
   │    └─ SQLite event log (tasks/builds/notifs)   │
   └─────────────────────────────────────────────┘
 ```
@@ -59,7 +61,8 @@ the real work.
   `since=<last seq>`, so you never miss or duplicate a line.
 - **One task per project at a time.** A task runs *in the project checkout* on a short branch named
   `claude/<slug>` (not a worktree — so the gitignored signing keys needed for builds are present).
-  Starting a second task on a busy project is refused.
+  Starting a second task on a busy project is refused. A live run can share the checkout with a task
+  only when both are on the same branch.
 - **Review → commit → build, in that order.** A build is only offered once the task's changes are
   **committed**. This keeps "what you shipped" equal to "what's in git."
 - **Sensitive actions are biometric-gated.** Pushing a branch, starting/retrying a build, uploading
@@ -75,6 +78,7 @@ Pair (scan QR)
          → Task (watch Claude work, approve/deny its actions, stop or continue)
             → Review (see changed files, open diffs, commit, push, discard)
                → Build & ship (run the build, edit release notes, upload to testers → link)
+            → Run on phone (optional: live run with hot reload while you iterate)
 Notifications (inbox for approvals / done / build-ready, deep-links back into a task)
 ```
 
@@ -157,6 +161,8 @@ redirects to the pairing screen until the device is paired.
 | `/tasks/:id/review/file` | Per-file diff |
 | `/tasks/:id/file` | Full-file code viewer |
 | `/tasks/:id/build` | Build & ship |
+| `/run` | Live run (a task's branch, or the base branch) |
+| `/tasks/:id/edit` | Code editor |
 | `/notifications` | Notifications inbox |
 
 ---
@@ -222,7 +228,7 @@ when the list is empty.
 **Route:** `/projects/:id/browse` · **File:** `project/ui/project_page.dart` · the hub for one
 project. This is the richest screen.
 
-**Layout, top to bottom:** app bar (project name) → a **segmented tab header** → the active tab's
+**Layout, top to bottom:** app bar (project name, plus a **Run base branch on phone** action) → a **segmented tab header** → the active tab's
 content (Tasks or Files) → optional `@`-mention suggestions → the **composer** pinned at the bottom.
 
 #### Tab header
@@ -280,8 +286,9 @@ list is refreshed and the app navigates into the new Task screen.
 **Route:** `/tasks/:id` · **File:** `tasks/ui/task_page.dart` · where you watch Claude work in real
 time and make decisions.
 
-**App bar:** title "Task" + three actions:
+**App bar:** title "Task" + three actions and a status chip:
 - **Review changes** (`rate_review`) → Review screen.
+- **Run on phone** (`play_circle_outline`) → Live run screen.
 - **Build & ship** (`rocket_launch`) → Build screen.
 - **Status chip** — a live status pill (running/done/failed/…) on the far right.
 
@@ -452,6 +459,38 @@ tailnet. Notifications never contain code or secrets.
 
 ---
 
+### 4.10 Live run — "Run on phone"
+
+**Route:** `/run` · **File:** `run/ui/run_page.dart` · runs the Flutter app on this phone from the Mac,
+over adb on the tailnet. Opened from a task (that task's branch) or from a project ("Run base on
+phone"). If a run is already active, the screen picks it up.
+
+**Setup view:** detects the phone's Tailscale IP, asks the daemon to find the phone, and shows one of:
+- **Device card** — name, serial, a direct/relay link chip, and a **Run** button.
+- **Phone needs re-arming** — adb is not reachable, usually after a phone reboot. Explains what to do
+  and offers **Re-check**.
+- **Phone Tailscale IP** — a manual field, when the address can't be detected.
+
+**Live view:**
+- **Header:** status chip (starting/running/reloading/stopped/failed), link quality, *"reconnecting…"*.
+- **Logs tab:** app output, reload results, and debug-console lines (log levels, Flutter errors).
+- **Code tab** (task runs only): the task's changed files; tap one to edit it.
+- **Control bar:** **Reload**, **Restart**, **Stop**; then **Start another run** once it has stopped.
+- **Switch to the app** (app bar): sends PocketCode to the background so the running app comes forward.
+
+The run also hot-reloads by itself when Claude finishes a task on the same branch.
+
+---
+
+### 4.11 Code editor
+
+**Route:** `/tasks/:id/edit` · **File:** `run/ui/code_editor_page.dart` · a plain monospace editor for
+one file, opened from the live run's Code tab. **Save** writes to the task's branch and hot-reloads the
+run. Binary and truncated files can't be edited. The daemon refuses the save if the task's branch is
+not the one checked out.
+
+---
+
 ## 5. Component index (quick reference)
 
 | Component | Where | What it is |
@@ -477,6 +516,8 @@ tailnet. Notifications never contain code or secrets.
 | Release panel | Build | AI release notes + regenerate, tester groups, upload |
 | Uploaded panel | Build | Shipped confirmation + copyable release link |
 | Notification tile | Notifications | Kind icon, title/body, unread dot, deep-link |
+| Live-run controls | Live run | Reload · Restart · Stop, with status and link-quality chips |
+| Code editor | Live run / Code tab | Edit one changed file; saving hot-reloads |
 | Biometric gate | Push, Build, Upload, Always-allow | `ensureBiometric()` — fails closed with a snackbar |
 
 ---
@@ -493,4 +534,3 @@ tailnet. Notifications never contain code or secrets.
   once; generated files are collapsed.
 - **One theme system:** all color and type comes from `context.colors` / `context.text`, light and
   dark, Poppins + monospace for code.
-```

@@ -253,12 +253,10 @@ occasional re-arm is a 5-second annoyance, never a hang.
 
 ## 7. Open questions
 
-- [ ] Off-the-shelf boot-helper good enough, or build a small custom helper (NSD port report + realme
-      autostart handling)?
-- [ ] Port-discovery: socket-sweep range vs on-device NSD report — start with sweep, measure.
-- [ ] Concurrency: lift the gate into a shared `CheckoutGuard`, or have `RunService` call
-      `AgentRunner`? (Same-branch run+task is the goal.)
-- [ ] Biometric gate on starting a run / on Phase 2 manual file writes?
+- [x] Boot-helper: **does not work on ColorOS 15** (§3.2), so re-arming after a reboot is manual.
+- [x] Port discovery: fixed `:5555` first, then a parallel scan.
+- [x] Concurrency: a shared `CheckoutGuard`; a run and a task may share a branch.
+- [x] Biometric gate: none on starting a run or on manual file writes.
 - [ ] Does `flutter run --machine` over a relayed tailnet stay stable enough for a long session, or
       do we need periodic liveness checks + auto-reconnect?
 
@@ -267,7 +265,7 @@ occasional re-arm is a 5-second annoyance, never a hang.
 ## 8. Task breakdown — Sprint 5 (Live Run)
 
 **Phase 0 — prove the pipe (no app/daemon code):**
-- [ ] **S5-00** Standalone `scripts/adb-connect.sh` connect cascade (last-known port → sweep →
+- [x] **S5-00** Standalone `scripts/adb-connect.sh` connect cascade (last-known port → sweep →
       `adb connect` → `flutter devices`). Arm the phone once; prove `flutter run` + hot reload hold
       up to the realme **over cellular**. Measure reload latency; note direct vs relayed. *Gate: if
       this is unusable, revisit the whole feature before writing daemon code.*
@@ -301,8 +299,8 @@ occasional re-arm is a 5-second annoyance, never a hang.
       bar persistent; Code lists the task's changed files → opens the diff/code viewer).
 - [x] **S5-11** "Phone unreachable → re-arm" card + instructions (reconnect/re-check).
 
-**→ Feature 1 (live run) is code-complete. Remaining before relying on it: a real end-to-end on the
-armed phone (no real `adb`/`flutter run` exercised yet — everything is fake/unit-tested).**
+**→ Feature 1 (live run) is done and was verified end-to-end on the real phone on 2026-10-16. The
+hot-reload latency number from S5-00 was never recorded.**
 
 **Phase 2 (later):**
 - [x] **S5-12** In-app manual code editor + path-safe `POST /tasks/:id/file` write → triggers reload.
@@ -375,9 +373,8 @@ item.** → **S5-14**.
 
 - ✅ **Real end-to-end on the armed phone** — DONE 2026-10-16, user-confirmed all flows working.
 - **S5-16** base + task concurrent runs (parked — needs 2 checkouts + 2 devices/appIds, §10.2).
-- **S5-13** custom boot-helper app (only if the off-the-shelf arming proves unreliable on ColorOS).
-- **S5-16** — base + task concurrent runs (the §10.2 enhancement; parked — needs 2 checkouts + 2
-  devices/appIds).
+- **S5-13** custom boot-helper app. An app cannot start the adb listener on ColorOS 15 (§3.2), so this
+  would not fix re-arming after a reboot on the current phone.
 - Broader project items (Sprint 4 hardening, LaunchAgent install, Shorebird, CI/CD) live in
   [`agent_mac.md`](agent_mac.md), [`app_progress.md`](app_progress.md) and
   [`NEXT_PHASE_IDEAS.md`](NEXT_PHASE_IDEAS.md).
