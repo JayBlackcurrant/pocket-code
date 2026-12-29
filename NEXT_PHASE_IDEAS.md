@@ -1,14 +1,15 @@
 # Next Phase — Live Run + Shorebird + CI/CD (brainstorm & tracking)
 
 > Living planning doc. Captures the brainstorm from the 2026-10-13/15 sessions so work can
-> be picked up anytime. **Nothing here is built yet** — this is design + research + open
-> questions. Update the checkboxes and "Decisions" as things land.
+> be picked up anytime. **Feature 1 is done** on `claude/live-run` (not merged into `main`); see
+> [`LIVE_RUN_PLAN.md`](LIVE_RUN_PLAN.md). **Features 2 and 3 are not started**: design + research +
+> open questions. Update the checkboxes and "Decisions" as things land.
 >
 > Related docs: [`ROADMAP.md`](ROADMAP.md), [`SPRINT_PLAN.md`](SPRINT_PLAN.md),
 > [`PROJECT_DESCRIPTION.md`](PROJECT_DESCRIPTION.md). Progress logs:
 > [`app_progress.md`](app_progress.md), [`agent_mac.md`](agent_mac.md).
 
-**Last updated:** 2026-10-15
+**Last updated:** 2026-12-29
 
 ---
 
@@ -38,7 +39,9 @@ WebSocket replay (`since=<seq>`), the serial build queue, Tailscale HTTPS, in-pl
 
 ---
 
-## Feature 1 — Live run + hot reload (phone as target over tailnet)
+## Feature 1 — Live run + hot reload (phone as target over tailnet) ✅ done
+
+> Original brainstorm, kept for context. [`LIVE_RUN_PLAN.md`](LIVE_RUN_PLAN.md) has what was built.
 
 ### Goal
 From PocketCode: start/stop the app running on **your own phone**, trigger **hot reload** and
@@ -173,7 +176,7 @@ iOS when the Apple account/signing is ready.
 
 ## Suggested sequencing
 
-1. **Feature 1 MVP** — run on the phone over tailnet, logs + hot reload/restart, auto-reload
+1. ✅ **Feature 1 MVP** — run on the phone over tailnet, logs + hot reload/restart, auto-reload
    after a Claude edit. Biggest daily payoff; no new accounts. Solve the `adb tcpip` once-per-boot
    friction first.
 2. **Feature 2** — Shorebird release + patch (Android first). One-tap patch closes the loop.
@@ -184,10 +187,9 @@ iOS when the Apple account/signing is ready.
 
 ## Open questions / decisions to make
 
-- [ ] **adb over tailnet:** how to handle `adb tcpip` once-per-boot for a remote phone? Direct vs
-      relayed latency acceptable for hot reload?
-- [ ] **Concurrency:** how does a run session coexist with the one-task-per-project gate? (Run +
-      task on the same branch?)
+- [x] **adb over tailnet:** `adb tcpip 5555` once over USB after each phone reboot; it then works on
+      Wi-Fi and cellular. A relayed path is usable with mild lag.
+- [x] **Concurrency:** a run and a task may share the checkout only on the same branch.
 - [ ] **CI location:** GitHub Actions (cloud) vs daemon-orchestrated on the Mac vs hybrid?
 - [ ] **Shorebird:** account + token provisioning; where secrets live; Android-only first?
 - [ ] **iOS:** is there an Apple Developer account + signing? If not, Android-only for now.

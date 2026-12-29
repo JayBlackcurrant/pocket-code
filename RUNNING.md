@@ -59,7 +59,7 @@ Notes:
 
 ## 3. Run from VS Code (`.vscode/launch.json`)
 
-Open the `claude-app` folder in VS Code and use **Run and Debug** (⇧⌘D):
+Open the `pocket-code` folder in VS Code and use **Run and Debug** (⇧⌘D):
 
 | Configuration | What it does |
 |---|---|

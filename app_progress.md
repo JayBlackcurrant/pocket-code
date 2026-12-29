@@ -8,7 +8,7 @@
 > **Conventions:** newest entry on top of the Log. Keep secrets OUT — no device tokens or
 > pairing codes. The app stores its token in `flutter_secure_storage` only.
 
-**Last updated:** 2026-10-10 — by Claude Code on the dev machine (app side)
+**Last updated:** 2026-12-29 — docs refresh, no code changes (see Log). Last feature work, 2026-10-16: ✅ **Feature 1 VERIFIED END-TO-END on the real phone** (user-confirmed all flows working over the tailnet). App side complete: S5-08…11 run screen, S5-12 manual editor, S5-14 debug console, S5-15 base run + switch-to-app. analyze clean, **55 tests**, debug APK builds. Only S5-16 (base+task concurrency) parked.
 
 ---
 
@@ -16,7 +16,7 @@
 
 | Area | State |
 |------|-------|
-| App scaffold (`/app`: Riverpod 3 codegen, **AutoRoute**, secure storage) | ✅ done — mirrors `hedged-core-app` architecture; `flutter analyze` clean, 10 tests pass |
+| App scaffold (`/app`: Riverpod 3 codegen, **AutoRoute**, secure storage) | ✅ done — mirrors `hedged-core-app` architecture; `flutter analyze` clean |
 | Pairing (S1-08: QR scan → token) | ✅ works — phone paired & connected to the daemon (2026-10-09, user-confirmed) |
 | Project list / new task (S1-09) | ✅ implemented — tap active project → prompt → `POST /projects/:id/tasks` |
 | Task stream screen (S1-10) | ✅ implemented — `WS …/stream?since=<seq>`, replay + reconnect, tool-call cards, Stop button |
@@ -24,14 +24,17 @@
 | Diff review (S2-07) | ✅ done — file list (+/- counts, generated collapsed) → per-file unified diff |
 | Code viewer (S2-08) | ✅ done — full-file viewer, Dart/YAML syntax highlighting, line numbers |
 | Git actions (S2-09 app) | ✅ done — commit/push/discard menu + long-press revert on review screen |
-| Builds screen (S3-06) | ✅ done — Build & ship screen: start build, live log (WS), editable AI release notes, group field, upload, Firebase link, retry |
+| Builds screen (S3-06) | ✅ done — Build & ship screen: start build, live log (WS), editable AI release notes, group field, upload, download link, retry. The daemon now returns a Tailscale link (groups are ignored); 3 labels still say "Firebase" |
 | Biometric gate (S3-07) | ✅ done — `local_auth` gate on push, build/retry, upload (distribute), and "always allow"; fails closed |
 | Notifications inbox (S3-05) | ✅ done — global keepAlive WS inbox + unread badge; in-app only (daemon-driven, no external push) |
+| Live Run data layer (S5-08) | ✅ done — `src/run/`: `RunRow` + `DeviceDiscovery` models, pure `run_feed` (event→line + status reducers + debugUri), `RunStream` (WS `/runs/:id/stream?since=`, replay+reconnect), `RunActions` (devices/start/reload/restart/stop/activeForTask). |
+| Live Run screen (S5-09/10/11) | ✅ done — `RunPage` (route `/tasks/:taskId/run`): auto-detects the phone's Tailscale IP (`tailnet.dart`, 100.64/10) → `GET /devices` cascade → **Run**; **swipeable Logs \| Code tabs** (Code = task's changed files → diff/code viewer) with a persistent control bar **Reload / Restart / Stop**; status + **link-quality** chip (direct/relay), **re-arm card** when `reArmNeeded`, manual host fallback, resume an active run on open, "switch to app" action. Task page gained a **Run on phone** action. Verified on the real phone 2026-10-16. |
+| Manual editor, debug console, base run (S5-12/14/15) | ✅ done — editing from the Code tab, console lines in Logs, run the base branch from the project screen |
 
 > **Correction vs the Mac-seeded version:** the app uses **AutoRoute**, not go_router (owner's
 > instruction; `CLAUDE.md` repo-layout line updated accordingly). S1-09 and S1-10 are **built
-> and passing**, not "unverified". The one thing still unproven on a real device is a full
-> **live agent-task stream** (needs a real task run on the agent Mac).
+> and passing**, not "unverified". A full live agent-task stream has since been confirmed on a
+> real device.
 
 ---
 
@@ -44,7 +47,9 @@
 - [x] **S2-07** Review screen (file list, +/- counts, unified diff; smooth on large diffs)
 - [x] **S2-08** Code viewer with syntax highlighting (chunked for large files)
 - [x] **S3-06** Builds screen (group field, notes editor, live progress, Firebase link, retry)
+- [x] **S3-05** Notifications inbox (in-app)
 - [x] **S3-07** Biometric gate (`local_auth`) for push / build / "always allow"
+- [x] **S5-08…S5-12, S5-14, S5-15** Live run (see [`LIVE_RUN_PLAN.md`](LIVE_RUN_PLAN.md) section 8)
 
 ---
 
@@ -56,7 +61,8 @@
   per-request bearer interceptor, `.guard()` → `AppException`.
 - **Difference from hedged:** the daemon base URL is runtime (from the scanned QR), not an env
   constant — held in `pairingProvider` (secure storage).
-- Deps added beyond hedged: `mobile_scanner` (QR), `web_socket_channel` (task stream).
+- Deps added beyond hedged: `mobile_scanner` (QR), `web_socket_channel` (streams), `local_auth`
+  (biometric gate).
 
 ## Reminders for the app side (from `CLAUDE.md`)
 
@@ -72,13 +78,125 @@
 
 ## Next up (App side)
 
-- [ ] Live-verify a full **agent-task stream** on the device (needs a real task run on the Mac).
-- [ ] **S2-04** approval cards — pairs with the daemon's S2-01 `canUseTool` bridge.
+- [x] Live-verify a full **agent-task stream** on the device.
+- [x] **S2-04** approval cards.
+- [ ] Merge `claude/live-run` into `main`.
+- [ ] Relabel the 3 leftover "Firebase" strings: `builds_page.dart:578,581` and `build_feed.dart:85`.
 - [ ] Token-level streaming (parse `agent.stream_event` deltas) — currently renders per message.
 
 ---
 
 ## Log
+
+### 2026-12-29 — docs refresh (no code changes) — dev side
+Branch `claude/docs-refresh`, **based on `claude/live-run`** (which is 18 commits ahead of `main`), so
+merge live-run first or together with this.
+- App docs now match the app: `APP_GUIDE.md` covers the live-run and code-editor screens, and
+  `app/README.md` lists every feature folder. The snapshot, checklist and next-up list above are current.
+- Full list of doc changes: `agent_mac.md`, same date. **Not run:** `flutter analyze` or tests.
+
+### 2026-10-16 — S5-15 run base branch (no task) + switch-to-app
+Two asks from the 2026-10-16 review. Branch `claude/live-run`.
+- **Run the base branch without a task:** `RunPage` now takes `{taskId?, projectId?}` — a task run
+  (editable Code tab) or a **base run** (projectId only, Logs-only, no Code tab). `RunService.start`
+  with no taskId already runs the current checkout, so this is UI-only. `RunActions.activeForTask`
+  → `activeRun(projectId, {taskId})` (null matches base runs, for resume). Route changed to `/run`
+  (taskId/projectId passed in-memory). **Project screen** gained a **Run base branch** app-bar
+  action; the task-page **Run on phone** entry is unchanged.
+- **Switch to app:** Android has **no public API to force split-screen** (user-initiates it via
+  recents), so "switch to app" now **backgrounds PocketCode** (`moveTaskToBack`) via a native
+  `MethodChannel('pocketcode/app')` in `MainActivity.kt` — the running app (a separate app on the
+  phone) comes forward; swipe back via recents. `app_switcher.dart` wraps it (no-op off-Android).
+- **Base + a task at once** (S5-16) is still not possible (one checkout + same appId) — unchanged.
+- **Tested:** `flutter analyze` clean, `flutter test` **55/55**, **`flutter build apk --debug` OK**
+  (compiles the Kotlin `MethodChannel`). Routes regenerated.
+
+### 2026-10-16 — S5-14 debug-console rendering (`run.console`)
+Shows the structured debug console the daemon now streams from the Dart VM Service (see
+`agent_mac.md`) — `dart:developer.log` records (with level tags) + Flutter errors, which raw stdout
+doesn't give. Branch `claude/live-run`.
+- `run_feed.dart`: new `RunLineKind.console`; `mapRunEvent` handles **`run.console`** — a log
+  becomes a console line with a `LEVEL  ` tag, an error (`source:error` or `SEVERE`) becomes an
+  error line.
+- `run_page.dart`: console lines render monospace + tinted (accent) in the Logs tab, interleaved
+  with the run log.
+- **Tested:** `flutter analyze` clean, `flutter test` **55/55** (+1 run.console mapping),
+  `flutter build bundle` OK.
+
+### 2026-10-16 — S5-12 manual code editor (Phase 2)
+Edit code by hand from the phone (not just via Claude) and hot-reload it. Pairs with the daemon's
+`POST /tasks/:id/file` (see `agent_mac.md`). Branch `claude/live-run`.
+- **`CodeEditorPage`** (route `/tasks/:taskId/edit`): loads the file via `fileContentProvider`, shows
+  an expanding monospace `TextField`, **Save** (enabled when dirty) → `RunActions.writeFile` →
+  invalidates `fileContent` + `diffSummary` and snackbars "Saved — hot reloading…" when a run picks
+  it up. Refuses binary + truncated files (edit those via Claude).
+- **`RunActions.writeFile(taskId, path, content)`** → `POST /tasks/:id/file`, returns whether a
+  reload fired.
+- Run screen **Code tab** now opens the editor on tap (during a run the branch is checked out, so
+  edits save + reload); the review screen keeps its read-only diff view.
+- **Tested:** `flutter analyze` clean, `flutter test` **54/54**, `flutter build bundle` OK, routes
+  regenerated. (Editor is UI; the security-critical write logic is daemon-side + tested there.)
+- Editing only works while the task's branch is checked out (daemon enforces 409 otherwise) — i.e.
+  during a live run, which is the intended loop.
+
+### 2026-10-15 — S5-10 swipeable Logs | Code tabs in the run screen
+Finishes the app side of Feature 1. The live view's main area is now a `TabBar`/`TabBarView`
+(**Logs** | **Code**) with the control bar persistent below and the status/quality header above —
+"slide to see code" without leaving the run.
+- **Logs tab:** the existing virtualized live log.
+- **Code tab:** read-only — reuses `diffSummaryProvider(taskId)` to list the task's changed files
+  (+/- counts, binary flag), pull-to-refresh, tap → `DiffFileRoute` (existing diff/code viewer).
+  Manual in-app editing stays Phase 2 (S5-12).
+- `SingleTickerProviderStateMixin` + a 2-tab `TabController` on the run page.
+- **Tested:** `flutter analyze` clean, `flutter test` **54/54**, `flutter build bundle` OK.
+- **Feature 1 is code-complete** (daemon S5-01…07, app S5-08…11). The one thing left before trusting
+  it: a real end-to-end on the armed phone — nothing has driven real `adb`/`flutter run` yet.
+
+### 2026-10-15 — S5-09 run screen (RunPage) — + task entry, resume, re-arm (S5-10/11)
+The visible payoff: drive `flutter run` on the phone from PocketCode. Route `/tasks/:taskId/run`.
+- **Device discovery:** on open, `tailnet.dart` `detectTailnetHost()` scans local interfaces for a
+  100.64/10 (Tailscale) IPv4 and passes it to `GET /projects/:id/devices`. Falls back to a manual
+  host `TextField` when none is found (ColorOS may hide the interface). `isTailnetIpv4` is pure +
+  tested.
+- **Setup view:** device card (name/serial + link-quality chip) with **Run**; a **re-arm card**
+  (S5-11) when the cascade reports `reArmNeeded` (adb not reachable — Wireless debugging ON, or USB
+  `adb tcpip 5555`); a re-check button; error + manual entry.
+- **Live view:** header with a status chip (starting/running/reloading/stopped/failed) + link-quality
+  + reconnecting indicator; virtualized live log (`ListView.builder`, colored by `RunLineKind`,
+  auto-scroll via a `ref.listen` on line count); control bar **Reload / Restart / Stop** (reload
+  result snackbars the flutter "Reloaded in …ms"); "Start another run" after it stops; an app-bar
+  **switch-to-app** hint (the app runs on the phone — use the app switcher).
+- **Entry + resume (S5-10):** task page app-bar gained **Run on phone** (`play_circle_outline`) →
+  `RunRoute`; on open `RunPage` adopts an already-active run for the task (`activeForTask`).
+- **Tested:** `flutter analyze` clean, `flutter test` **54/54** (+3 `isTailnetIpv4`),
+  `flutter build bundle` OK, routes regenerated.
+- **Not done (S5-10):** swipeable Logs | Code | Controls panels (the live log + controls are on one
+  screen for now; Code viewing is via the existing review/code pages). A real device run is still
+  unexercised end-to-end (needs the armed phone).
+
+### 2026-10-15 — S5-08 live-run app data layer (`src/run/`)
+App side of Feature 1 (live run), mirroring `src/builds/`. Data layer + providers only — no UI yet
+(that's S5-09). The daemon side (S5-01…07) is complete; these consume its run routes/WS.
+- **Models:** `models/run_row.dart` (`RunRow` ← POST/GET `/runs`: id, projectId, status
+  starting|running|reloading|stopped|failed, branch, taskId?, deviceSerial?, debugPort?, error? +
+  status helpers); `models/device.dart` (`DeviceDiscovery` + `RunDevice` ← `GET /projects/:id/devices`:
+  host, port?, connected, reArmNeeded, quality direct|relay|unknown, devices[], `primary`);
+  `models/run_stream_state.dart` (`RunStreamState`).
+- **`run_feed.dart` (pure):** `mapRunEvent` (run.log→log, started→success, reload/restart/autoreload→
+  reload, reloaded/restarted→success with flutter's "Reloaded in …ms" message, *_failed→error,
+  progress→lifecycle (dropped when empty), stopping/stopped→lifecycle, error→error; created/debugPort
+  →none), `runStatusFromEvent`, `debugUriFromEvent`.
+- **`providers/run_stream.dart`:** `RunStream` — WS `/runs/:id/stream?since=`, replay-then-tail +
+  2s reconnect from last seq, 2000-line cap. Verbatim shape of `BuildStream`.
+- **`providers/run_actions.dart`:** `RunActions` (codegen) — `devices(projectId, host)`,
+  `start(projectId, {deviceSerial, taskId?, flavor?})`, `reload`/`restart` (→`RunControlResult`),
+  `stop`, `activeForTask`.
+- **Tested:** `flutter analyze` clean, `flutter test` **51/51** (+10: run_feed mapper/status/debugUri,
+  RunRow + DeviceDiscovery parsing incl. the re-arm-needed case). build_runner regenerated.
+- **Next:** S5-09 run screen (device picker, control bar Run/Stop/Reload/Restart, status +
+  connection quality, virtualized live log, "Open app"); S5-10 task-page entry + swipeable panels;
+  S5-11 "phone unreachable → Reconnect". The app will need the phone's own tailnet IP for `devices`
+  (read a 100.64/10 interface via `NetworkInterface.list`).
 
 ### 2026-10-11 — build-after-continue fix + hide cost
 - **Fix "stuck on the previous build":** the Build & ship screen auto-adopted the *latest*

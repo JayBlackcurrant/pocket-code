@@ -8,7 +8,7 @@
 > Related: [`PROJECT_DESCRIPTION.md`](PROJECT_DESCRIPTION.md), [`SPRINT_PLAN.md`](SPRINT_PLAN.md),
 > [`agent_mac.md`](agent_mac.md), [`app_progress.md`](app_progress.md).
 
-**Last updated:** 2026-10-15 · **Status:** spec agreed; implementation starting (Phase 0).
+**Last updated:** 2026-10-16 · **Status:** **Feature 1 DONE and verified end-to-end on the real phone** (user-confirmed: discover → run → hot reload/restart/stop → auto-reload after a Claude edit → manual edit → debug console → base run → switch-to-app → concurrency gate → re-arm all working over the tailnet). Daemon S5-01…07 + S5-12 + S5-14; app S5-08…11 + S5-12 + S5-14 + S5-15. Only S5-16 (base+task concurrency) parked (§10.2). Phase 2 extras (§8) done except S5-16/S5-13.
 
 ---
 
@@ -77,6 +77,21 @@ still connects; `flutter run` + hot reload then behave as over USB, with more la
 **Steady state:** on each boot (and when Wi-Fi appears) the helper writes
 `settings put global adb_wifi_enabled 1`, re-enabling Wireless Debugging with no PC contact.
 
+> ⚠️ **S5-00 result (2026-10-15 — realme 11 Pro 5G, realme UI 6.0 / ColorOS 15 / Android 15):**
+> this non-root arming story **does not work on ColorOS 15.** A third-party app (tested with
+> MacroDroid, granted `WRITE_SECURE_SETTINGS` after enabling realme's **"USB debugging (Security
+> settings)"** dev option — which unlocks `pm grant`) **can** write `adb_wifi_enabled=1`, but
+> ColorOS **does not start the adb listener for an app's write.** A/B proven: an identical write
+> from the **adb shell** opens the Wireless-Debugging port, the **app** write does not — only the
+> shell, the Settings UI, or root start the listener. **So re-arm via the helper is out.** Use
+> **`adb tcpip 5555`** instead: it makes adbd listen on `0.0.0.0:5555` (all interfaces incl. the
+> Tailscale tun), set **once over USB**, and then the same `adb connect <ip>:5555` works on Wi-Fi,
+> cellular, or both — verified with USB unplugged and Wi-Fi off; it survives network switches and
+> reconnects via the saved pairing. Its one gap: it **dies on reboot** (non-root can't persist a
+> fixed adb port). Hands-off reboot re-arm therefore needs **root** (`persist.adb.tcp.port`,
+> declined D2) or a **manual step** after the (rare) reboot: replug USB → `adb tcpip 5555`, or flip
+> Wireless debugging ON in the UI on Wi-Fi → daemon scans → re-pin `tcpip 5555`.
+
 ### 3.3 The port problem + the daemon connect cascade
 
 Android 14+ **randomizes the adb port** after reboot/sleep. mDNS discovery (the normal fix) is LAN
@@ -89,6 +104,13 @@ connect cascade (Mac/daemon side):
   3. verify with `adb devices` / `flutter devices`
   4. if nothing answers → report "phone unreachable: re-arm needed" (do NOT hang)
 ```
+
+> **S5-00 note (2026-10-15):** the **serial** sweep is unusable over the tailnet (30000-44000 ×
+> ~1s = hours — this was the observed "hang"). A **parallel** socket scan finds the armed port in
+> seconds; the daemon's cascade must parallelize it (or use the NSD report below). Prefer trying
+> the fixed `:5555` (from `adb tcpip`, see §3.2) **first**, so a scan is only needed right after a
+> reboot. Note that even a *successful* scan+connect only works once adbd is actually listening —
+> which, on ColorOS 15 without root, does not happen automatically after a reboot (see §3.2).
 
 A later refinement (Phase 2+): the helper app does **on-device NSD** discovery of
 `_adb-tls-connect._tcp` and POSTs the current port to the daemon, removing the sweep.
@@ -231,12 +253,10 @@ occasional re-arm is a 5-second annoyance, never a hang.
 
 ## 7. Open questions
 
-- [ ] Off-the-shelf boot-helper good enough, or build a small custom helper (NSD port report + realme
-      autostart handling)?
-- [ ] Port-discovery: socket-sweep range vs on-device NSD report — start with sweep, measure.
-- [ ] Concurrency: lift the gate into a shared `CheckoutGuard`, or have `RunService` call
-      `AgentRunner`? (Same-branch run+task is the goal.)
-- [ ] Biometric gate on starting a run / on Phase 2 manual file writes?
+- [x] Boot-helper: **does not work on ColorOS 15** (§3.2), so re-arming after a reboot is manual.
+- [x] Port discovery: fixed `:5555` first, then a parallel scan.
+- [x] Concurrency: a shared `CheckoutGuard`; a run and a task may share a branch.
+- [x] Biometric gate: none on starting a run or on manual file writes.
 - [ ] Does `flutter run --machine` over a relayed tailnet stay stable enough for a long session, or
       do we need periodic liveness checks + auto-reconnect?
 
@@ -245,34 +265,55 @@ occasional re-arm is a 5-second annoyance, never a hang.
 ## 8. Task breakdown — Sprint 5 (Live Run)
 
 **Phase 0 — prove the pipe (no app/daemon code):**
-- [ ] **S5-00** Standalone `scripts/adb-connect.sh` connect cascade (last-known port → sweep →
+- [x] **S5-00** Standalone `scripts/adb-connect.sh` connect cascade (last-known port → sweep →
       `adb connect` → `flutter devices`). Arm the phone once; prove `flutter run` + hot reload hold
       up to the realme **over cellular**. Measure reload latency; note direct vs relayed. *Gate: if
       this is unusable, revisit the whole feature before writing daemon code.*
+  > **Result (2026-10-15) — connectivity gate PASSED; latency pending.** Fixed-port `adb tcpip 5555`
+  > reaches the phone on cellular (USB unplugged, Wi-Fi off) over the tailnet — same command on any
+  > network, no port guessing, no toggling; reconnect via the saved pairing. Replace the serial
+  > sweep with a **parallel** scan (§3.3). **Reboot re-arm is blocked on ColorOS 15** → root or a
+  > manual step (§3.2). Cellular path is often **relay (DERP), ~70–150 ms** → hot reload works with
+  > mild lag. **Still to capture:** the actual hot-reload latency number (`flutter run -d <ip>:5555`
+  > then `r`). Daemon implication (S5-06): `connectCascade` = try `:5555` → else parallel scan →
+  > else a one-tap "phone needs re-arm" state (never hang).
 
-**Phase 1 — daemon run session:**
-- [ ] **S5-01** `RunLog` + `RunStore` (+ migrations), wired as singletons in `index.ts`.
-- [ ] **S5-02** `spawnRunSession` (retained child + stdin + caffeinate) and `flutter run --machine`
+**Phase 1 — daemon run session:** _(COMPLETE on branch `claude/live-run`; 247 tests)_
+- [x] **S5-01** `RunLog` + `RunStore` (+ migrations), wired as singletons in `index.ts`.
+- [x] **S5-02** `spawnRunSession` (retained child + stdin + caffeinate) and `flutter run --machine`
       JSON parsing → run events.
-- [ ] **S5-03** `RunService`: start/reload/restart/stop; event-log-first; AbortController cancel.
-- [ ] **S5-04** Extend the concurrency gate (shared `CheckoutGuard`: run + task same-branch); discard
+- [x] **S5-03** `RunService`: start/reload/restart/stop; event-log-first; AbortController cancel.
+- [x] **S5-04** Extend the concurrency gate (shared `CheckoutGuard`: run + task same-branch); discard
       refuses while a run is live.
-- [ ] **S5-05** Endpoints + WS stream (`/projects/:id/devices`, `/projects/:id/runs`,
+- [x] **S5-05** Endpoints + WS stream (`/projects/:id/runs`,
       `/runs/:id/{reload,restart,stop}`, `GET /runs/:id`, `/runs/:id/logs`, `WS /runs/:id/stream`).
-- [ ] **S5-06** Device discovery endpoint runs the connect cascade; returns device id + quality.
-- [ ] **S5-07** Auto-reload after a Claude edit (subscribe to `AgentRunner.onEvent`, debounced).
+- [x] **S5-06** Device discovery endpoint (`GET /projects/:id/devices?host=`) runs the connect
+      cascade; returns device serial + link quality (or `reArmNeeded`).
+- [x] **S5-07** Auto-reload after a Claude edit (subscribe to `AgentRunner.onEvent`, debounced).
 
-**Phase 1 — app:**
-- [ ] **S5-08** `src/run/` feature: run_row, run_feed, run_stream, run_actions.
-- [ ] **S5-09** Run screen: device picker, control bar (Run/Stop/Reload/Restart), status +
-      connection quality, virtualized live log, "Open app".
-- [ ] **S5-10** Task-page entry + resume-in-progress-run; swipeable Logs | Code | Controls panels.
-- [ ] **S5-11** "Phone unreachable → Reconnect" state + re-arm instructions.
+**Phase 1 — app:** _(COMPLETE on branch `claude/live-run`; 54 tests)_
+- [x] **S5-08** `src/run/` feature: run_row, run_feed, run_stream, run_actions.
+- [x] **S5-09** Run screen: device picker, control bar (Run/Stop/Reload/Restart), status +
+      connection quality, virtualized live log, "switch to app" hint.
+- [x] **S5-10** Task-page entry + resume-in-progress-run; swipeable **Logs | Code** tabs (control
+      bar persistent; Code lists the task's changed files → opens the diff/code viewer).
+- [x] **S5-11** "Phone unreachable → re-arm" card + instructions (reconnect/re-check).
+
+**→ Feature 1 (live run) is done and was verified end-to-end on the real phone on 2026-10-16. The
+hot-reload latency number from S5-00 was never recorded.**
 
 **Phase 2 (later):**
-- [ ] **S5-12** In-app manual code editor + path-safe `POST /tasks/:id/file` write → triggers reload.
+- [x] **S5-12** In-app manual code editor + path-safe `POST /tasks/:id/file` write → triggers reload.
+      _(Daemon `writeFileSafe` + endpoint, 256 tests; app `CodeEditorPage` from the run Code tab.)_
 - [ ] **S5-13** Custom boot-helper app (NSD port report, realme autostart) if off-the-shelf falls
       short.
+- [x] **S5-14** **Debug console** via the Dart VM Service (see §10.3). _(Daemon `vmService.ts` →
+      `run.console` events, 266 tests; app renders them in the Logs tab.)_
+- [x] **S5-15** **Run the base branch** without a task (project-level Run entry) ✅ + "switch to
+      app" ✅ (backgrounds PocketCode via a native `moveTaskToBack` channel — Android can't force
+      split-screen, §10.1). _App only; `RunService` already runs the base when started with no task._
+- [ ] **S5-16** **Base + task concurrent runs** — needs two working trees + two devices/appIds; large,
+      reverses the single-checkout model (see §10.2). Park unless clearly needed.
 
 **Definition of done** (per `CLAUDE.md`): typecheck/analyze/lint clean, tests for changed behavior,
 no secrets, docs updated, progress logs (`agent_mac.md` / `app_progress.md`) updated.
@@ -284,3 +325,56 @@ no secrets, docs updated, progress logs (`agent_mac.md` / `app_progress.md`) upd
 **S5-00 first.** No daemon/app code until the connect cascade proves `flutter run` + hot reload are
 usable to the real phone over cellular. Everything downstream depends on that being true, so we
 de-risk it on day one with a throwaway script before building `RunService`.
+
+---
+
+## 10. Enhancement ideas (from the 2026-10-15 review)
+
+Three questions raised after Feature 1 went code-complete. Captured here with the honest feasibility.
+
+### 10.1 Seeing the app *inside* PocketCode
+Android does **not** allow embedding another app's screen inside yours (reserved for launchers /
+accessibility / screen-capture), and the run target is a separate app/process. So true embedding
+isn't possible while the app runs on the phone itself. Ways to see it *alongside*:
+- **Split-screen:** Android's built-in split view — but an app **cannot force** split-screen (it's
+  user-initiated via recents), so there's no button for it. Instead **S5-15 backgrounds PocketCode**
+  (`moveTaskToBack` via a native channel) so the running app comes forward; the user can pin them
+  side-by-side via recents. ✅ done.
+- **Picture-in-Picture:** the app under test floats over PocketCode — but only if *that* app opts
+  into PiP, so not general.
+- **Emulator-on-Mac + video stream:** the only path to true "inside the app", but it abandons the
+  real-device-over-cellular design (the D5 fork we rejected). Heavy; not planned.
+
+### 10.2 Running the base branch, and base + task at once
+Two separate asks:
+- **Run the base branch (no task):** already supported by the daemon — `POST /projects/:id/runs`
+  with no `taskId` runs the current checkout (which can be base). Only missing a **project-level
+  Run entry** in the app. Small. → part of **S5-15**.
+- **Base *and* a task branch at the same time:** blocked by two hard limits — (1) tasks run in the
+  **single** project checkout (worktrees were dropped because they don't carry the gitignored
+  signing keys), and `CheckoutGuard` allows a run + task only on the **same** branch; (2) base and a
+  task share the **same applicationId**, so the same app can't run twice on one phone. Needs **two
+  working trees** (git worktree — a debug run self-signs, so it may not need the release keystore
+  that broke worktrees for *builds* — or a second clone) **and** **two devices or distinct appIds**.
+  Large, and reverses a core decision. → **S5-16**, parked unless clearly worth it.
+
+### 10.3 A debug console instead of the terminal log
+Today the daemon streams `flutter run` stdout (`app.log` lines). A proper **debug console** means
+connecting to the app's **Dart VM Service** — whose URI we already capture (`run.debugPort` →
+`wsUri`) — via the `vm_service` protocol, and surfacing its structured streams: `Logging` (levels,
+logger names, timestamps), structured **errors + stack traces**, and optionally expression
+**eval**/inspection. Clean, well-scoped, fits the event-log-first + WS-replay model (new daemon
+VM-service client emitting `run.console` events + an app console view). **Recommended first Phase-2
+item.** → **S5-14**.
+
+---
+
+## 11. On hold / parked (Feature 1 scope)
+
+- ✅ **Real end-to-end on the armed phone** — DONE 2026-10-16, user-confirmed all flows working.
+- **S5-16** base + task concurrent runs (parked — needs 2 checkouts + 2 devices/appIds, §10.2).
+- **S5-13** custom boot-helper app. An app cannot start the adb listener on ColorOS 15 (§3.2), so this
+  would not fix re-arming after a reboot on the current phone.
+- Broader project items (Sprint 4 hardening, LaunchAgent install, Shorebird, CI/CD) live in
+  [`agent_mac.md`](agent_mac.md), [`app_progress.md`](app_progress.md) and
+  [`NEXT_PHASE_IDEAS.md`](NEXT_PHASE_IDEAS.md).

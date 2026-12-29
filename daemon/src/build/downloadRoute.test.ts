@@ -19,6 +19,10 @@ import { BuildService } from './buildService.js';
 import { DistributionService } from './distributionService.js';
 import { ReleaseNotesService } from './releaseNotes.js';
 import { signDownloadToken } from './downloadToken.js';
+import { RunStore } from '../db/runStore.js';
+import { RunLog } from '../db/runLog.js';
+import { RunService } from '../run/runService.js';
+import { DeviceService } from '../run/deviceService.js';
 import { buildServer } from '../server.js';
 
 const DL_SECRET = 'download-route-test-secret-01';
@@ -86,6 +90,8 @@ beforeEach(async () => {
     distribution,
     releaseNotes,
     notifications,
+    runService: new RunService({ registry, runs: new RunStore(db), runLog: new RunLog(db), tasks }),
+    deviceService: new DeviceService({ registry }),
   });
   await app.ready();
 });

@@ -2,10 +2,10 @@
 
 Configure PocketCode on the dedicated Mac from a fresh `git clone`. This Mac runs the
 **daemon** and holds the **managed project repos**. The Flutter **app** runs on your phone,
-not here. (Flutter/FVM on this Mac is only needed later for Android builds — Sprint 3 — not
-for running/streaming tasks now.)
+not here. Running and streaming tasks needs no Flutter on this Mac; Android builds and live runs
+need Flutter (via FVM) and the Android SDK, including `adb`.
 
-> Verified end‑to‑end from a clean clone: `npm ci` → typecheck → 44 tests pass → daemon
+> Verified end‑to‑end from a clean clone: `npm ci` → typecheck → tests pass → daemon
 > starts with `hedged` **active** → `/healthz` ok → pairing code generated.
 
 ---
@@ -26,7 +26,7 @@ Put everything under `~/workspaces` so the project manifest resolves without edi
 
 ```
 ~/workspaces/
-├── claude-app/           # this repo (daemon lives in claude-app/daemon)
+├── pocket-code/          # this repo (daemon lives in pocket-code/daemon)
 └── hedged-core-app/      # the project the daemon drives (branch: stag)
 ```
 
@@ -37,7 +37,7 @@ mkdir -p ~/workspaces
 Clone this repo:
 
 ```bash
-git clone git@github.com:JayBlackcurrant/pocket-code.git ~/workspaces/claude-app
+git clone git@github.com:JayBlackcurrant/pocket-code.git ~/workspaces/pocket-code
 ```
 
 Put the managed project here too (clone from its own remote, or copy your existing folder):
@@ -58,20 +58,20 @@ cd ~/workspaces/hedged-core-app && git checkout stag
 ## 2. Install the daemon
 
 ```bash
-cd ~/workspaces/claude-app/daemon && npm ci
+cd ~/workspaces/pocket-code/daemon && npm ci
 ```
 
 Confirm it's healthy (no config yet needed for this quick check):
 
 ```bash
-cd ~/workspaces/claude-app/daemon && npm run typecheck && npm test
+cd ~/workspaces/pocket-code/daemon && npm run typecheck && npm test
 ```
 
 ---
 
 ## 3. Configure the daemon (`daemon/env.sh`)
 
-`env.sh` is git‑ignored, so it's per‑machine. Create `~/workspaces/claude-app/daemon/env.sh`
+`env.sh` is git‑ignored, so it's per‑machine. Create `~/workspaces/pocket-code/daemon/env.sh`
 with your real home path and MagicDNS name:
 
 ```
@@ -100,7 +100,7 @@ claude -p "say hi"
 ## 4. Start the daemon & verify
 
 ```bash
-cd ~/workspaces/claude-app/daemon && source env.sh && npm run dev
+cd ~/workspaces/pocket-code/daemon && source env.sh && npm run dev
 ```
 
 In the startup log, confirm:
@@ -142,7 +142,7 @@ avoids that, and WebSockets (`wss://…`) are proxied too.
 ## 6. Pair the phone
 
 ```bash
-cd ~/workspaces/claude-app/daemon && source env.sh && npm run pair
+cd ~/workspaces/pocket-code/daemon && source env.sh && npm run pair
 ```
 
 Scan the QR in the app (or paste the printed `pocketcode://pair?...` link). Then: projects
@@ -155,22 +155,22 @@ list → tap `hedged` → prompt → watch it stream.
 Quick (survives terminal close + sleep) while you're still testing:
 
 ```bash
-cd ~/workspaces/claude-app/daemon && source env.sh && caffeinate -dimsu npm run dev
+cd ~/workspaces/pocket-code/daemon && source env.sh && caffeinate -dimsu npm run dev
 ```
 
-A proper always‑on service (LaunchAgent with auto‑restart + reboot survival) is **Sprint 4
-(S4‑01)** — ask for it when you're ready to leave this Mac unattended.
+To leave this Mac unattended, install the LaunchAgent (auto‑restart + reboot survival) by following
+[`AGENT_LAUNCHD.md`](AGENT_LAUNCHD.md).
 
 ---
 
 ## Updating later
 
 ```bash
-cd ~/workspaces/claude-app && git pull
+cd ~/workspaces/pocket-code && git pull
 ```
 
 ```bash
-cd ~/workspaces/claude-app/daemon && npm ci
+cd ~/workspaces/pocket-code/daemon && npm ci
 ```
 
 Then restart the daemon (`source env.sh && npm run dev`). Re‑run `tailscale serve status`

@@ -8,7 +8,7 @@
 > **Conventions:** newest entry on top of the Log. Keep secrets OUT — no bearer/pairing
 > codes, API keys, or tailnet/MagicDNS names (those live only in `daemon/env.sh`, git-ignored).
 
-**Last updated:** 2026-10-11 — **tasks now run in the project checkout on a `claude/<slug>` branch (no worktrees)**, one at a time per project, with edit-path containment (branch `claude/in-place-task-branches`, 166 tests) — fixes the staging signing failure; earlier: codegen `dir:` for api/; keyless Tailscale-served APK link; Sprint 3 daemon complete; SDK 0.1.77→0.3.296
+**Last updated:** 2026-12-29 — docs refresh, no code changes (see Log). Last feature work, 2026-10-16: ✅ **Feature 1 (live run) VERIFIED END-TO-END on the real phone** (user-confirmed: discover → run → reload/restart/stop → auto-reload after a Claude edit → manual edit → debug console → base run → switch-to-app → concurrency gate → re-arm, all over the tailnet). Daemon complete: S5-01…07 + S5-12 write endpoint + S5-14 VM-service debug console; **266 tests**. See `app_progress.md` for the app side (S5-08…15). Earlier today: **S5-00 connectivity spike** — cellular adb proven via fixed-port `adb tcpip 5555` over the tailnet (same command on Wi-Fi/cellular/both, reconnect via saved pairing); hands-off **reboot re-arm blocked on ColorOS 15** (root or manual); `scripts/adb-connect.sh` now tries `:5555` first + parallel scan. Earlier (2026-10-11): tasks run in the project checkout on a `claude/<slug>` branch (no worktrees), one at a time per project, with edit-path containment; keyless Tailscale-served APK link; Sprint 3 daemon complete; SDK 0.1.77→0.3.296
 
 ---
 
@@ -17,19 +17,27 @@
 | Area | State |
 |------|-------|
 | Daemon Sprint 1 (S1-01…S1-07) | ✅ present & passing |
-| Daemon Sprint 2 (S2-01/02/03/05/06/09) | ✅ pulled & running here; typecheck clean, **97/97 tests** |
-| Daemon Sprint 3 (S3-01/02/03/04/05/08) | 🟡 **built on dev machine** (typecheck clean, 150 tests) — not yet pulled/run here; no real `flutter build` / Firebase upload / live session resume exercised. **Sprint 3 daemon complete.** |
+| Daemon Sprint 2 (S2-01/02/03/05/06/09) | ✅ pulled & running here; tests passing |
+| Daemon Sprint 3 (S3-01/02/03/04/05/08) | ✅ complete. Task → review → commit → build → install was tested on a real phone (`NEXT_PHASE_IDEAS.md`). Firebase upload was never exercised and is not in use |
 | Notifications (S3-05) | ✅ self-contained — daemon derives notifications from task/build events; phone reads over tailnet (live + replay). ⚠️ no off-tailnet push (needs an external relay; see log) |
-| Distribution method | ✅ **Tailscale-served APK link** (keyless; no Google service account) — branch `claude/tailscale-distribution`, typecheck clean + 161 tests. Daemon serves the APK over its own HTTPS and returns a signed, expiring `/builds/:id/apk?t=…` link. Replaces Firebase (that path kept, still optional). Trade-off: testers must be on the tailnet. |
+| Distribution method | ✅ **Tailscale-served APK link** (keyless; no Google service account) — on `main`. Daemon serves the APK over its own HTTPS and returns a signed, expiring `/builds/:id/apk?t=…` link. Replaces Firebase (that path kept, still optional). Trade-off: testers must be on the tailnet. |
 | Agent SDK version | ✅ **0.3.296** (upgraded from 0.1.77; required zod 3→4) — fixes the duplicate-`tool_use`-id 400 |
 | Runner error logging | ✅ added — `agent run returned an error result` / `task failed` → daemon log |
 | Mac setup (clean clone → running) | ✅ done per `AGENT_MAC_SETUP.md` |
 | `hedged` project resolution | ✅ `active` (`/healthz` → `{"ok":true,"projects":1}`) |
 | Tailscale HTTPS exposure | ✅ `serve` active, **tailnet-only** (no public Funnel) |
 | Device pairing | ✅ paired & connected; re-paired 2026-10-10 after restarts |
-| Live agent task (end-to-end) | 🟡 first run hit a 400 (SDK bug); re-testing after the SDK upgrade |
+| Live agent task (end-to-end) | ✅ working from the phone since the SDK upgrade (the earlier 400 was an SDK bug) |
 | Always-on service (S4-01 LaunchAgent) | 🟡 **files ready** (`scripts/` + `AGENT_LAUNCHD.md`) — install on this Mac to get crash/reboot survival; not yet installed |
-| Daemon currently running? | ✅ **yes** — background under `caffeinate`, fresh with SDK 0.3.296 |
+| Daemon currently running? | ❔ not checked since October — check `/healthz` on the Mac |
+| Live Run S5-00 (connectivity spike) | ✅ **cellular proven** via fixed-port `adb tcpip 5555` over the tailnet (same cmd on Wi-Fi/cellular/both, no toggling; reconnect via saved pairing). ⛔ hands-off **reboot re-arm blocked on ColorOS 15** (an app can't start the adb listener — root or manual). Hot-reload latency not yet captured. Throwaway spike — no daemon code. |
+| Live Run S5-01 (daemon data layer) | ✅ `RunStore` + `RunLog` + schema (`runs`, `run_events`) on branch `claude/live-run`; wired as singletons in `index.ts`. No `RunService`/routes yet. |
+| Live Run S5-02 (run-session spawn) | ✅ `src/run/runSession.ts`: pure `parseFlutterMachineLine` + `createRunSessionEngine` (line buffer, appId tracking, reload/restart/stop request↔response) + `makeSpawnRunSession` (retained child, stdin control, caffeinate). Real-spawn stdin round-trip tested. |
+| Live Run S5-03 (RunService) | ✅ `src/run/runService.ts`: one `flutter run --machine` session per project; maps events → `RunLog`/`RunStore`; `start`/`reload`/`restart`/`stop`/`stopAll`; `recoverInterrupted`. Wired in `index.ts` + `ServerDeps`. |
+| Live Run S5-04 (concurrency gate) | ✅ `src/checkoutGuard.ts` (`CheckoutGuard`): a task + a run coexist only on the **same branch**; one task + one run per project; fresh task start refused while a run is live; shared instance wired into AgentRunner (replaces `activeProjects`) + RunService via `index.ts`. Discard refused (409) while a run is live on the task's branch. |
+| Live Run S5-05 (routes + WS) | ✅ `server.ts`: `POST /projects/:id/runs` (→201, `RunBusyError`/`RunError`→409), `GET /projects/:id/runs`, `GET /runs/:id?tail=`, `GET /runs/:id/logs?since=`, `POST /runs/:id/{reload,restart,stop}`, `WS /runs/:id/stream?since=` (verbatim clone of the build stream). |
+| Live Run S5-06 (device discovery) | ✅ `src/run/deviceService.ts` (`DeviceService`): adb connect cascade (fixed :5555 → **parallel** scan → `adb connect` → confirm via `adb devices` + `flutter devices --machine`) + link quality from `tailscale status`; shell-out behind an injectable `DeviceRunner` (`realDeviceRunner` = spawn + `net` probe). `GET /projects/:id/devices?host=` (400 bad host, 409 inactive). |
+| Live Run S5-07 (auto-reload) | ✅ RunService subscribes to AgentRunner's event stream (`taskEvents`); a `task.completed` for a task on a live run's **same branch** → debounced (400ms) hot reload (`run.autoreload` event then `reload`). Guards: only when run is `running` + session active; `dispose()` clears the subscription + timers. Typecheck clean, **247 tests** (+4). **Daemon side of Feature 1 COMPLETE (S5-01…07).** Next: Flutter app. ⚠️ no real `adb`/`flutter run` exercised yet. |
 
 ---
 
@@ -61,15 +69,18 @@ tailscale serve status
 ## Next up (Mac / daemon side)
 
 - [x] Daemon SDK upgrade + zod 4 + runner logging — **committed by the user as `3e0a721` on `main` and pushed** (dev side can pull). *(Landed directly on `main`, not a `claude/` branch.)*
-- [ ] **Re-verify a live agent task** from the phone now that the SDK is upgraded (the earlier 400 should be gone).
-- [ ] **Merge/push `claude/tailscale-distribution`** (Tailscale-served distribution) — committed locally here (`8e856ec`), not pushed. Then `git pull` + restart so the daemon serves download links.
-- [ ] **App (dev side):** relabel 3 "Firebase" strings — `app/lib/src/builds/ui/builds_page.dart:474,477` ("Copy Firebase link" / console fallback) and `app/lib/src/builds/build_feed.dart:85` ("Uploading to Firebase…"). Cosmetic; the link already works.
+- [x] Re-verify a live agent task from the phone after the SDK upgrade.
+- [x] Merge `claude/tailscale-distribution` — on `main`.
+- [ ] **Merge `claude/live-run` into `main`** (Sprint 5, 18 commits ahead), then `git pull` + restart here.
+- [ ] **Decide how the daemon authenticates to Claude:** the planning docs say API key or Team credits; this Mac uses the logged-in session (`PROJECT_DESCRIPTION.md`, open question 3).
+- [ ] **Add an ESLint config** so `npm run lint` works.
+- [ ] **App (dev side):** relabel 3 "Firebase" strings — `app/lib/src/builds/ui/builds_page.dart:578,581` ("Copy Firebase link" / console fallback) and `app/lib/src/builds/build_feed.dart:85` ("Uploading to Firebase…"). Cosmetic; the link already works.
 - [ ] Optional: set `RELAYD_DOWNLOAD_SECRET` in `env.sh` so download links stay valid across daemon restarts (else a fresh per-process secret invalidates old links on restart).
-- [ ] Full end-to-end (build→ship→install) still needs **Flutter/FVM on this Mac** to produce a real staging APK (not yet installed).
+- [x] Full end-to-end (build → install) with a real staging APK.
 - [ ] **S4-01** — **install** the LaunchAgent on this Mac: follow `AGENT_LAUNCHD.md` (copy the
   plist to `~/Library/LaunchAgents`, `launchctl load -w`, enable auto-login for reboot). Files
   are committed (`scripts/relayd-launchd.sh`, `scripts/com.pocketcode.relayd.plist`).
-- [ ] Confirm task worktrees land somewhere sensible (`RELAYD_WORKSPACES_DIR` is unset; verify a real task run creates a worktree inside the allowlist).
+- [x] ~~Confirm where task worktrees land~~ — worktrees were dropped. `RELAYD_WORKSPACES_DIR` is still parsed but nothing uses it.
 - [ ] **S4-05 hardening:** `permissionRules` `git push` deny regex misses `git -C <path> push` — tighten it.
 - [ ] Confirm **S2-04 "Always allow"** behavior — no server-side rule persistence yet; check whether it re-asks on the next identical tool.
 - [ ] `npm audit`: 6 vulns (3 moderate / 1 high / 2 critical) — triage before the hardening sprint (don't `--force` blindly).
@@ -77,6 +88,247 @@ tailscale serve status
 ---
 
 ## Log
+
+### 2026-12-29 — docs refresh (no code changes) — dev side
+Branch `claude/docs-refresh`, **based on `claude/live-run`** (which is 18 commits ahead of `main`), so
+merge live-run first or together with this.
+- Corrected paths (`docs/` and `scripts/distribute.sh` never existed), sprint status, worktree and
+  Firebase/FCM descriptions, the API table, both READMEs, and the setup guides. Added the live-run and
+  code-editor screens to `APP_GUIDE.md`.
+- Refreshed the snapshot and next-up list above, and restored the missing heading on the S3-05 entry.
+  Other old log entries are unchanged.
+- **Checked:** claims compared with the code and git history. **Not run:** daemon or app tests, and
+  nothing on the agent Mac was checked (LaunchAgent install, whether the daemon is running).
+
+### 2026-10-16 — S5-14 (daemon) debug console via the Dart VM Service — dev side
+`flutter run --machine` forwards app stdout (→`run.log`); the VM Service adds what a real debug
+console shows and stdout doesn't: `dart:developer.log` records (levels + logger names) and
+structured Flutter errors. The daemon is Node, so we speak the VM Service JSON-RPC directly over a
+WebSocket (no Dart `vm_service` pkg). Branch `claude/live-run`.
+- **`src/run/vmService.ts`:** `parseVmEvent` (pure) decodes `Logging` records (level→FINE/INFO/
+  WARNING/SEVERE, logger name, appended error), `Extension`→`Flutter.Error` (description), and
+  `WriteEvent` (base64). `createVmServiceClient({url,onEntry,factory?})` — on open sends
+  `streamListen` for **Logging + Extension** (deliberately NOT Stdout/Stderr, to avoid duplicating
+  `app.log`), parses `streamNotify` events → `ConsoleEntry{source,level,text}`; injectable
+  `VmSocket` so it's testable; real factory uses Node's global `WebSocket`.
+- **RunService:** new `connectVmService` dep (default = real client). On a `debugPort` event with a
+  `wsUri`, connect and persist each entry as **`run.console`**; close the client on run exit /
+  dispose (one per run, replaced if debugPort fires again). The `wsUri` is the host-forwarded VM
+  URI flutter sets up over adb, so it's reachable from the Mac.
+- **Tested:** typecheck clean, **266 tests** (+10): `vmService.test.ts` (parser: Logging/error/
+  Flutter.Error/WriteEvent/ignored; client: subscribes on open, surfaces entries, ignores
+  responses/garbage, close) + RunService (connects on debugPort, persists run.console, closes on
+  exit; skips when no ws URI). Global WebSocket typed via `@types/node` undici-types.
+- **Not exercised:** a real VM Service connection (needs a live `flutter run` on a device).
+
+### 2026-10-16 — S5-12 (daemon) manual file write endpoint — dev side
+Backs the app's manual code editor (Phase 2). Branch `claude/live-run`.
+- **`writeFileSafe`** (`src/fs/fileReader.ts`): path-safe write via `safeResolveWithin` (rejects
+  `..`/symlink escapes → `PathNotAllowedError`), creates missing parent dirs inside the project,
+  refuses to overwrite a directory (`NotAFileError`), caps content at 1 MiB (`FileTooLargeError`).
+- **`GitService.currentBranch`** made public (was private) for the branch guard.
+- **`POST /tasks/:id/file`** `{path, content}` (`server.ts`): writes to the task's project checkout
+  **only when the task's branch is the one checked out** (409 otherwise — never edit the wrong
+  branch); 403 on path escape, 400 on a directory/invalid body, 413 too large. On success, if a run
+  is live + running on that branch it fires a hot reload (`flutter run` doesn't auto-watch files) and
+  returns `{ok, path, bytes, reloadTriggered}`.
+- **Tested:** typecheck clean, **256 tests** (+9): `fileWriter.test.ts` (create/overwrite/escape/
+  dir/too-large) + `fileWrite.test.ts` integration against a real temp repo (write 200 + file on
+  disk, `..`→403, wrong-branch→409, auth/body). No biometric gate (not in CLAUDE.md's sensitive
+  list; low-friction edit loop).
+
+### 2026-10-15 — S5-07 auto-reload after a Claude edit — dev side
+The daily-loop payoff: edit via Claude → the live run hot-reloads on its own. Completes the daemon
+side of Feature 1 (S5-01…07). Branch `claude/live-run`.
+- **RunService** gained an optional `taskEvents` dep (an `onEvent` source — AgentRunner). On
+  `task.completed`, it looks up the task's project + branch; if a run is **active on that same
+  branch** and `running` with a live session, it schedules a **debounced** (400ms, configurable)
+  hot reload — coalescing a burst of completions into one. Emits `run.autoreload {taskId}` then
+  calls `reload`. Timers `unref()`'d; cleared on run exit; `dispose()` unsubscribes + clears them.
+- **Wiring:** `index.ts` now creates `AgentRunner` before `RunService` and passes
+  `taskEvents: runner`; shutdown calls `runService.dispose()` before `stopAll()`.
+- **Tested:** typecheck clean, **247 tests** (+4): reloads on a same-branch completion (+ emits
+  `run.autoreload`), ignores a different branch, debounces a burst into one reload, and does nothing
+  before the app has started (status still `starting`). Fake task-event source + fake spawn.
+- **Daemon side of Feature 1 is done.** Remaining: the Flutter `/app` run feature (S5-08…11) and a
+  real end-to-end against the armed phone (no real `adb`/`flutter run` has executed yet).
+
+### 2026-10-15 — S5-06 device discovery (adb connect cascade) — dev side
+First daemon code that shells out to real `adb`/`flutter`/`tailscale` — kept behind an injectable
+runner so the cascade is unit-testable. Branch `claude/live-run`. Completes the daemon side of
+Feature 1 (live run), S5-01…06.
+- **`src/run/deviceService.ts` (`DeviceService`):** `discover({projectId, host})` runs the cascade —
+  try the fixed `:5555` (`adb tcpip` convention) → else **parallel** TCP scan of a range
+  (`mapLimit`, concurrency 128) → `adb connect` the first open port → confirm it shows as `device`
+  in `adb devices` → best-effort `flutter devices --machine` (in the project cwd, fvm/system per
+  manifest) for visibility + name → link quality from `tailscale status`. Returns
+  `{host, port, connected, reArmNeeded, quality, devices[]}`; `reArmNeeded:true` when nothing
+  answers (ColorOS post-reboot case). `DeviceError` for an inactive project.
+- **Injectable `DeviceRunner`** (`run` + TCP `probe`); `realDeviceRunner` = shell-free `spawn`
+  (with timeout/kill) + `net.connect` probe. Pure parsers exported: `parseAdbDevices`,
+  `parseFlutterDevices` (tolerant JSON), `parseLinkQuality` (direct/relay/unknown).
+- **Route:** `GET /projects/:id/devices?host=` — the phone passes its **own** tailnet IP (host
+  validated as a safe argv token; keeps tailnet names out of daemon config). 400 bad/missing host,
+  409 inactive project. Wired into `ServerDeps` + `index.ts` (+ the 3 test call-sites).
+- **Tested:** typecheck clean, **243 tests** (+8): cascade (fixed-port hit, scan fallback,
+  nothing→reArmNeeded, adb-missing→reArmNeeded, inactive→DeviceError) + the three parsers. Fake
+  `DeviceRunner`, small scan range.
+- **Next:** S5-07 auto-reload after a Claude edit (RunService subscribes to AgentRunner.onEvent,
+  debounced), then the Flutter app side. **No real adb/flutter run has executed yet** — needs the
+  armed phone from S5-00; worth a real end-to-end now that the daemon chain is complete.
+
+### 2026-10-15 — S5-05 run routes + WebSocket (phone-facing API) — dev side
+Exposes the run session to the phone, mirroring the build routes/stream. Branch `claude/live-run`.
+- **Routes (`server.ts`, authed):** `POST /projects/:id/runs` `{deviceSerial, taskId?, flavor?}`
+  → 201 run row (`RunBusyError`/`RunError`/`GuardrailError`→409); `GET /projects/:id/runs` (list);
+  `GET /runs/:id?tail=` (row + log tail, default 50; `tail=0` omits); `GET /runs/:id/logs?since=`
+  (replay); `POST /runs/:id/reload` and `/restart` (return the `{ok,code,message}` control result —
+  a failed reload is 200 ok:false; unknown run 404; not-active 409); `POST /runs/:id/stop`
+  (202 `stopping`, 409 if not active); **`WS /runs/:id/stream?since=`** — a verbatim clone of the
+  build stream (subscribe-before-replay buffering, `since=` catch-up, `stream.caughtup`).
+- Schemas: `StartRunBody`, `RunTailQuery`. `RunError`/`RunBusyError` imported as values for the 409
+  mapping. `StoredRunEvent` typed on the WS send.
+- **Tested:** typecheck clean, **235 tests** (+7): `src/run/runRoutes.test.ts` via `app.inject`
+  against a real `buildServer` with a fake-spawn `RunService` — auth required (401), invalid body
+  (400), start 201 + second start 409, get row + tail + 404, list + logs replay, reload result +
+  404, stop 202 → row stopped. WS not re-tested (identical to the covered build stream).
+- **Not done:** S5-06 device discovery (`GET /projects/:id/devices` running the adb connect
+  cascade — the first piece that shells out to real adb/flutter, behind an injectable runner), then
+  the Flutter app side (`app_progress.md`). No real `flutter run` exercised yet.
+
+### 2026-10-15 — S5-04 concurrency gate: run + task share a checkout (same branch) — dev side
+The doc's open "concurrency" question (`LIVE_RUN_PLAN.md` §4.3). Tasks run in place in the one
+project checkout and a live run holds that same checkout, so they may coexist **only on the same
+branch** (Claude edits the branch, the run hot-reloads from disk). Branch `claude/live-run`.
+- **`src/checkoutGuard.ts` (`CheckoutGuard`):** one shared in-memory arbiter. Per project it tracks
+  the active task's branch and run's branch. `acquireTask(projectId, branch?)` — refuses a 2nd task,
+  and (fresh start with unknown branch, or a different branch) refuses while a run is live;
+  `setTaskBranch` records a fresh start's branch once created. `acquireRun(projectId, branch)` —
+  refuses a 2nd run, and a run whose branch differs from an active task's. `releaseTask`/`releaseRun`,
+  `hasRun`/`runBranch` introspection. Returns `{ok}|{ok:false,reason}` so callers throw their own
+  409 error type.
+- **AgentRunner:** `activeProjects` Set replaced by the shared guard. `start()` acquires with no
+  branch (fresh) → refused while a run is live; records the branch via `setTaskBranch` after
+  `createTaskBranch`. `continueTask()` acquires with the task's branch → a run on that **same**
+  branch coexists, a different branch is refused. Releases in the run loop's `finally` / on failure.
+- **RunService:** resolves the branch first **without touching the tree**, gates via `acquireRun`,
+  then checks out (releasing the slot on any failure); releases on session exit. Old DB-based
+  one-run gate dropped in favour of the guard.
+- **index.ts:** one `CheckoutGuard` instance passed to BOTH services (the whole point — they must
+  share). Isolated tests default to their own guard.
+- **Discard gate (`server.ts`):** `POST /tasks/:id/discard` refuses (409) when a live run is active
+  on that task's branch — otherwise `git reset --hard`/`clean -fd` would wreck the running session.
+- **Tested:** typecheck clean, **228 tests** (+11): `checkoutGuard.test.ts` (one-each, run-blocks-
+  fresh-task, run-allows-same-branch-task, task-blocks-diff-branch-run / allows-same, mid-start null
+  branch, release, project isolation); RunService+shared-guard (diff branch→RunBusyError, same
+  branch allowed, releases on exit); AgentRunner refuses a fresh start while a run is live.
+- **Not done:** S5-05 routes/WS (`/projects/:id/runs`, `/runs/:id/{reload,restart,stop}`,
+  `GET /runs/:id`, WS `/runs/:id/stream`) + `RunBusyError`→409 mapping at those routes + S5-06
+  device discovery. No real `flutter run` exercised yet.
+
+### 2026-10-15 — S5-03 RunService (owns the flutter run session) — dev side
+Orchestrator tying S5-01 + S5-02 together, on branch `claude/live-run`. One live run per project.
+- **`src/run/runService.ts`:** `start()` resolves the active project, enforces the one-run-per-
+  project gate (`RunBusyError`→409), resolves the task branch and checks it out (or reads the
+  current branch via `runGit` for a no-task run), applies a flavor only when the project uses one
+  (guardrail-checked via `resolveBuildFlavor`), creates the `starting` row + `run.created`, then
+  spawns `flutter run --machine` (command built from `manifest.flutter` fvm/system + `-d <serial>`
+  + optional `--flavor`). Session events are mapped **event-log-first**: `started`→`markRunning`
+  +`run.started`, `debugPort`→`setDebugPort`+`run.debugPort`, `progress`/`log`/`appLog`→
+  `run.progress`/`run.log`, `stopped`→`markStopped`. `reload`/`restart` go reloading→running and
+  record ok/failed (a failed reload keeps the app running). `stop` = graceful `app.stop` then
+  force-kill after 5s. `onExit` marks stopped (code 0/null) or failed (non-zero). `recoverInterrupted`
+  fails runs left active by a restart (child is gone); `stopAll` for shutdown.
+- **Wiring:** instantiated in `index.ts` (logger child `mod:run`, `recoverInterrupted` on startup,
+  `stopAll` on shutdown); `ServerDeps.runService` replaces the raw `runs`/`runLog` pass-through.
+  Updated the 2 test call-sites (`stream.test.ts`, `build/downloadRoute.test.ts`).
+- **`RunStore.listActive()`** added (all non-terminal runs) for recovery.
+- **Tested:** typecheck clean, **217 tests** (+13): start (branch checkout + command + busy gate +
+  unknown project), event mapping (started/debugPort/log/progress), control (reload ok + failed,
+  non-active throws, stop ends+marks stopped, non-active stop false), exit (non-zero→failed),
+  recovery (fresh service fails the stranded run), + `listActive`. Fake `SpawnRunSession` so no
+  real flutter spawns.
+- **Not done:** S5-04 full gate (allow a task on the **same branch** as the run — today it's just
+  one-run-per-project, and the task gate is unchanged in AgentRunner), and S5-05 routes/WS. No real
+  `flutter run` exercised yet.
+
+### 2026-10-15 — S5-02 run-session spawn layer (flutter run --machine) — dev side
+The one new mechanism vs BuildService (which discards the child and never writes stdin): a
+long-lived `flutter run --machine` child that we keep alive and drive via stdin. On branch
+`claude/live-run`. Factored into a pure engine + a thin spawn wrapper so it's fully testable.
+- **`src/run/runSession.ts`:**
+  - **`parseFlutterMachineLine(line)`** (pure): parses the Flutter daemon JSON protocol — a line
+    is a JSON array of messages; `app.start`→starting, `app.started`→started, `app.debugPort`,
+    `app.progress`, `app.log`, `app.stop`→stopped, `daemon.connected`; `{id,result|error}`→a
+    response (ok/code/message, incl. `result:true` for app.stop). Non-JSON / unknown → log / skip.
+  - **`createRunSessionEngine({write,onEvent})`** (pure state machine): per-stream line buffering,
+    appId tracking, forwards structured `RunSessionEvent`s, and correlates reload/restart/stop
+    requests to their responses by id. `reload`=app.restart fullRestart:false, `restart`=true,
+    `stop`=app.stop. Refuses control before the app has started; `failAllPending` settles
+    in-flight controls when the process exits; `flush` emits trailing partials. Per-line cap 4000.
+  - **`makeSpawnRunSession({caffeinate})`** (`SpawnRunSession`, injectable like `RunStep`): spawns
+    shell-free with a **piped stdin** (control writes reach flutter; `caffeinate -i` inherits
+    stdio so it still works), pumps stdout/stderr into the engine, exposes
+    `reload/restart/stop/kill/appId/exited`.
+- **Tested:** typecheck clean, **204 tests** (+15): parser cases (events, both success/error
+  responses, malformed→log, unknown→skip), engine (appId tracking, chunk splitting incl.
+  partial, stderr→log, reload writes+resolves on response, restart fullRestart:true, refuse
+  before start, flush, failAllPending), and a **real-spawn** test using a tiny Node stand-in for
+  `flutter --machine` that answers app.restart/app.stop on stdin — exercises spawn+stdin+exit.
+- **Not done here:** `RunService` (S5-03) that owns a session, maps `RunSessionEvent`→`RunLog`
+  events + `RunStore` status, and enforces the concurrency gate (S5-04). No real `flutter run`
+  exercised yet (needs the toolchain + an armed phone; S5-00 proved the transport).
+
+### 2026-10-15 — S5-01 live-run data layer (RunStore + RunLog) — dev side
+Foundation for the live-run session feature (`LIVE_RUN_PLAN.md` §4), on branch `claude/live-run`.
+Data layer only — no spawning, no `RunService`, no routes yet (those are S5-02/03/05).
+- **Schema** (`src/db/db.ts`): added `runs` (id, project_id, task_id?, branch, cwd, device_serial,
+  debug_port, status `starting|running|reloading|stopped|failed`, error, timestamps) and
+  `run_events` (AUTOINCREMENT `seq`, run_id FK, type, payload JSON) with per-run seq indexes.
+  Both `CREATE TABLE IF NOT EXISTS`, so existing DBs pick them up on next `openDb` (no migration).
+- **`RunStore`** (`src/db/runStore.ts`): twin of `BuildStore`. create (defaults `starting`),
+  markRunning (sets started_at once via COALESCE; fills serial/port), markReloading/markReloaded,
+  markStopped (ended_at), markFailed (reason+ended_at), setDebugPort/setDeviceSerial, get,
+  listForProject, and **activeForProject** (the non-terminal run — drives the S5-04 concurrency
+  gate + app resume). `ACTIVE_RUN_STATUSES` exported.
+- **`RunLog`** (`src/db/runLog.ts`): twin of `BuildLog`. Own emitter, event-log-first `append`
+  (writes SQLite then emits), `since()` replay, `lastLines()` (run.log only). For the S5-05 WS.
+- **Wiring** (`src/index.ts`): `runStore`/`runLog` instantiated on the one `db` and threaded into
+  `ServerDeps` (added to `server.ts`), ready for `RunService` to consume. Updated the 2 test
+  call-sites that build `ServerDeps` directly (`stream.test.ts`, `build/downloadRoute.test.ts`).
+- **Tested:** typecheck clean, **189 tests** (+12: 7 `runStore` lifecycle/queries incl.
+  activeForProject + COALESCE started_at, 5 `runLog` append/since/isolation/lastLines/emit).
+  `runLog.test.ts` creates the referenced `runs` rows first (run_events has an FK to runs).
+- **Next:** S5-02 `spawnRunSession` (retained child + stdin + caffeinate) parsing
+  `flutter run --machine` JSON → run events; then S5-03 `RunService`.
+- **Pending from S5-00:** hot-reload latency number still uncaptured (`scripts/adb-connect.sh run`).
+
+### 2026-10-15 — S5-00 live-run connectivity spike (adb over tailnet) — this Mac
+Hands-on test against the real phone (realme 11 Pro 5G / RMX3741, realme UI 6.0 · ColorOS 15 ·
+Android 15) over the tailnet — the gate before building the daemon RunService.
+- **Fixed-port transport works; Wireless Debugging does not.** `adb tcpip 5555` makes adbd listen
+  on `0.0.0.0:5555` (all interfaces incl. the Tailscale tun). Set **once over USB**, then the same
+  `adb connect <phone-tailnet-ip>:5555` works with **USB unplugged and Wi-Fi off (cellular only)** —
+  verified device + shell + `flutter devices`. No port guessing, no mode toggling; survives
+  Wi-Fi↔cellular; reconnect uses the saved pairing (no re-pair).
+- **Why not Wireless Debugging:** Android 11+ Wireless Debugging only arms on Wi-Fi and
+  **re-randomizes its port on every network switch**; the serial sweep in `scripts/adb-connect.sh`
+  (30000-44000) then crawls for ~hours over the tailnet — that was the observed "hang". A
+  **parallel** socket scan finds the port in seconds.
+- **Reboot-survival is blocked on ColorOS 15 (no root).** The planned WRITE_SECURE_SETTINGS
+  boot-helper (`LIVE_RUN_PLAN.md` §3.2) does not work: granted `WRITE_SECURE_SETTINGS` (after
+  enabling realme's "USB debugging (Security settings)" dev option, which unlocks `pm grant`), and
+  an automation app (MacroDroid) **can** write `global adb_wifi_enabled=1`, but ColorOS **won't
+  start the adb listener for an app's write** — A/B proven: an identical **shell** write opens a
+  port, the **app** write does not (only shell / Settings UI / root start the listener). Post-reboot
+  re-arm therefore needs **root** (`persist.adb.tcp.port`, declined D2) or a **manual step**: replug
+  USB → `adb tcpip 5555`, or flip Wireless debugging ON in the UI on Wi-Fi → scan → re-pin.
+- **Link quality:** pure cellular is often **relay (DERP blr), ~70-150 ms**, upgrading to direct
+  when possible. Hot reload usable, mild lag on relay.
+- **Daemon takeaway (S5-01+):** `connectCascade` = try `:5555` → else **parallel** scan → else a
+  one-tap "phone needs re-arm" state (never hang), per §6.
+- **Not captured yet:** the hot-reload latency number (`flutter run -d <phone>:5555` + `r`).
+- Throwaway spike — **no daemon code changed.** Secrets kept out (no tailnet IP / pairing codes).
 
 ### 2026-10-12 — S4-02 crash recovery (fail interrupted tasks, offer resume) — dev side
 - On daemon startup, `AgentRunner.recoverInterrupted()` flips any task left non-terminal
@@ -239,6 +491,8 @@ Planned (plan mode) and implemented on branch `claude/tailscale-distribution` (`
   `active`, `/healthz` ok (manifest schema change parses).
 - **Not done / follow-ups:** branch not pushed; 3 cosmetic app "Firebase" strings (dev side);
   real build→install needs Flutter/FVM here. Trade-off vs Firebase: testers must be on the tailnet.
+
+### 2026-10-10 — S3-05 self-contained notifications — built on the dev machine
 - **Decision (user):** "use the service which starts with the daemon and ends with it, no
   extra" → notifications are **daemon-only**, no Firebase/FCM/ntfy/Gotify, no app, no account.
   (No Firebase project was created — I can't, and it wasn't wanted for notifications. The

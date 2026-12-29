@@ -11,6 +11,8 @@ import '../project/ui/project_page.dart';
 import '../review/ui/code_viewer_page.dart';
 import '../review/ui/diff_file_page.dart';
 import '../review/ui/review_page.dart';
+import '../run/ui/code_editor_page.dart';
+import '../run/ui/run_page.dart';
 import '../tasks/ui/task_page.dart';
 import 'guards/pairing_guard.dart';
 
@@ -72,6 +74,17 @@ class AppRouter extends RootStackRouter {
         AutoRoute(
           page: BuildsRoute.page,
           path: '/tasks/:taskId/build',
+          guards: [PairingGuard(_ref)],
+        ),
+        AutoRoute(
+          // taskId/projectId are passed in-memory (task run vs base run), so no path params.
+          page: RunRoute.page,
+          path: '/run',
+          guards: [PairingGuard(_ref)],
+        ),
+        AutoRoute(
+          page: CodeEditorRoute.page,
+          path: '/tasks/:taskId/edit',
           guards: [PairingGuard(_ref)],
         ),
         AutoRoute(
